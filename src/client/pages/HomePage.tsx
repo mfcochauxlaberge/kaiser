@@ -15,6 +15,7 @@ import {
   Swords,
   Cpu,
   User,
+  Download,
 } from 'lucide-react';
 import type { GameListItem, LeaderboardEntry, UserProfile } from '../../shared/types';
 import {
@@ -55,6 +56,31 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [finishedGames, setFinishedGames] = useState<GameListItem[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loadingLists, setLoadingLists] = useState(true);
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: string }>;
+        }
+      );
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice.catch(() => {});
+    setInstallPrompt(null);
+  };
 
   const loadData = async () => {
     setLoadingLists(true);
@@ -137,6 +163,16 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={handleInstallClick}
+                className="flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 px-3 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>Installer</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenRules}
