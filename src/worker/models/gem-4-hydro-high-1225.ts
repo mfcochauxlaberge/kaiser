@@ -1261,13 +1261,13 @@ export function decideCard(ctx: ModelCardContext): string {
   return bitToCardId(bestBit);
 }
 
-export const gem4HydroHigh: AIModel = {
-  id: 'gem-4-hydro-high',
-  name: 'gem-4-hydro-high',
+export const gem4HydroHigh1225: AIModel = {
+  id: 'gem-4-hydro-high-1225',
+  name: 'gem-4-hydro-high-1225',
   description:
     'IA Kaiser haute performance (inférence des coupes, PIMC bitmask + solveur exact Alpha-Beta en fin de manche)',
   chooseBid: decideBid,
   chooseCard: decideCard,
 };
 
-export default gem4HydroHigh;
+export default gem4HydroHigh1225;
