@@ -1,12 +1,13 @@
 import type { Env } from '../env';
 import { isBidLegal } from '../kaiser';
+import { gem4HydroHigh } from './gem-4-hydro-high';
 import { gem4NeonMed1225 } from './gem-4-neon-med-1225';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
 
 export type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
 
 // Static registry of all AI models in src/worker/models/
-export const AI_MODELS: AIModel[] = [gem4NeonMed1225];
+export const AI_MODELS: AIModel[] = [gem4NeonMed1225, gem4HydroHigh];
 
 const MODEL_MAP = new Map<string, AIModel>(AI_MODELS.map((m) => [m.id, m]));
 
