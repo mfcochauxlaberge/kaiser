@@ -17,9 +17,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BONUS_CARD_ID,
   BOT_LEVEL_LABELS_FR,
   type ClientMessage,
   type CompletedTrick,
+  PENALTY_CARD_ID,
   type PublicGameState,
   type SeatIndex,
   SUIT_COLORS,
@@ -167,14 +169,23 @@ export const GameTable: React.FC<GameTableProps> = ({
     return Array.from(map.entries()).sort((a, b) => b[0] - a[0]);
   }, [state.tricksHistory]);
 
+  const bonusPlayed =
+    state.capturedFiveHeartsTeam !== null ||
+    state.currentTrick.some((t) => t.card.id === BONUS_CARD_ID);
+  const penaltyPlayed =
+    state.capturedThreeSpadesTeam !== null ||
+    state.currentTrick.some((t) => t.card.id === PENALTY_CARD_ID);
+
   // Compact horizontal badge for Top & Bottom players
   const renderHorizontalPlayerBadge = (seatIdx: SeatIndex, compactBottom = false) => {
     const seat = state.seats[seatIdx];
     const isActive = state.turnSeat === seatIdx && state.status === 'playing';
     const isDealer = state.dealerSeat === seatIdx;
     const isTeamA = seat.team === 0;
+    const teamScore = state.scores[seat.team];
     const seatBid = state.bids.find((b) => b.seat === seatIdx);
     const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
+    const showBid = seatBid && (state.phase === 'bidding' || isBidder);
 
     const timerUrgent = isActive && remainingSeconds !== null && remainingSeconds <= 10;
     const timerWarn = isActive && remainingSeconds !== null && remainingSeconds <= 20 && !timerUrgent;
@@ -198,17 +209,16 @@ export const GameTable: React.FC<GameTableProps> = ({
         />
         {seat.isBot && <Bot className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
         <div className="min-w-0 flex items-center gap-1.5">
-          <span className="text-xs sm:text-sm font-bold text-stone-900 truncate max-w-[120px] sm:max-w-[160px]">
+          <span className="text-xs sm:text-sm font-bold text-stone-900 truncate max-w-[115px] sm:max-w-[155px]">
             {seat.username ?? `Siège ${seatIdx + 1}`}
           </span>
-          <span className="hidden sm:inline text-[11px] font-medium text-stone-500">
-            ({isTeamA ? 'Éq. A' : 'Éq. B'}
-            {seat.elo !== null
-              ? ` · ${seat.elo} Elo`
-              : seat.isBot && seat.botLevel
-                ? ` · ${BOT_LEVEL_LABELS_FR[seat.botLevel]}`
-                : ''}
-            )
+          <span
+            title={`Points actuels de l'Équipe ${isTeamA ? 'A' : 'B'}`}
+            className={`font-mono text-[11px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
+              isTeamA ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
+            }`}
+          >
+            {teamScore} pts
           </span>
         </div>
 
@@ -221,7 +231,7 @@ export const GameTable: React.FC<GameTableProps> = ({
           </span>
         )}
 
-        {seatBid && (
+        {showBid && (
           <span
             className={`text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${
               seatBid.pass
@@ -259,8 +269,10 @@ export const GameTable: React.FC<GameTableProps> = ({
     const isActive = state.turnSeat === seatIdx && state.status === 'playing';
     const isDealer = state.dealerSeat === seatIdx;
     const isTeamA = seat.team === 0;
+    const teamScore = state.scores[seat.team];
     const seatBid = state.bids.find((b) => b.seat === seatIdx);
     const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
+    const showBid = seatBid && (state.phase === 'bidding' || isBidder);
 
     const timerUrgent = isActive && remainingSeconds !== null && remainingSeconds <= 10;
     const timerWarn = isActive && remainingSeconds !== null && remainingSeconds <= 20 && !timerUrgent;
@@ -277,7 +289,7 @@ export const GameTable: React.FC<GameTableProps> = ({
           }`}
         >
           <div
-            className={`w-[212px] sm:w-[232px] h-8 inline-flex items-center justify-between gap-1.5 rounded-2xl px-2.5 border shadow-sm transition-colors ${
+            className={`w-[224px] sm:w-[248px] h-8 inline-flex items-center justify-between gap-1.5 rounded-2xl px-2.5 border shadow-sm transition-colors ${
               isActive
                 ? timerUrgent
                   ? 'bg-rose-50 border-rose-400 ring-2 ring-rose-300'
@@ -295,8 +307,12 @@ export const GameTable: React.FC<GameTableProps> = ({
               <span className="text-xs font-bold text-stone-900 truncate">
                 {seat.username ?? `Siège ${seatIdx + 1}`}
               </span>
-              <span className="text-[10px] font-semibold text-stone-500 shrink-0">
-                {isTeamA ? 'A' : 'B'}
+              <span
+                className={`font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
+                  isTeamA ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
+                }`}
+              >
+                {teamScore}
               </span>
             </div>
 
@@ -310,7 +326,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 </span>
               )}
 
-              {seatBid && (
+              {showBid && (
                 <span
                   className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
                     seatBid.pass
@@ -723,6 +739,51 @@ export const GameTable: React.FC<GameTableProps> = ({
       <div className="flex-1 max-w-[1440px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
         {/* Friendly Tabletop Container — fixed-height Top & Bottom slots keep East/West & center cards 100% stationary! */}
         <div className="relative h-[580px] sm:h-[680px] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
+          {/* Top-left corner tracker for the two special portrait cards (+5 Rouge & -3 Brun) */}
+          <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-4 z-10 flex items-center gap-1.5 pointer-events-auto">
+            <div
+              title={
+                bonusPlayed
+                  ? 'Maréchal Rouge (+5) — déjà joué cette manche'
+                  : 'Maréchal Rouge (+5) — encore en jeu'
+              }
+              style={{ background: '#fdf8ec', border: '1.5px solid #b91c1c' }}
+              className={`relative w-9 h-12 sm:w-11 sm:h-14 rounded-lg overflow-hidden shadow-sm transition-all duration-300 ${
+                bonusPlayed ? 'opacity-30 grayscale-[45%]' : 'opacity-100'
+              }`}
+            >
+              <img
+                src="/portraits/fr.png"
+                alt="Maréchal Rouge (+5)"
+                className="w-full h-full object-contain p-0.5 pointer-events-none"
+              />
+              <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded-full bg-[#b91c1c] text-white text-[8px] font-extrabold leading-tight">
+                +5
+              </span>
+            </div>
+
+            <div
+              title={
+                penaltyPlayed
+                  ? 'Chancelier Brun (-3) — déjà joué cette manche'
+                  : 'Chancelier Brun (-3) — encore en jeu'
+              }
+              style={{ background: '#fdf8ec', border: '1.5px solid #7c4a21' }}
+              className={`relative w-9 h-12 sm:w-11 sm:h-14 rounded-lg overflow-hidden shadow-sm transition-all duration-300 ${
+                penaltyPlayed ? 'opacity-30 grayscale-[45%]' : 'opacity-100'
+              }`}
+            >
+              <img
+                src="/portraits/de.png"
+                alt="Chancelier Brun (-3)"
+                className="w-full h-full object-contain p-0.5 pointer-events-none"
+              />
+              <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded-full bg-[#4a280e] text-amber-200 text-[8px] font-extrabold leading-tight">
+                -3
+              </span>
+            </div>
+          </div>
+
           {/* FIXED TOP SLOT (Action toast + Top player) */}
           <div className="h-[74px] sm:h-[82px] shrink-0 flex flex-col items-center justify-start gap-1.5 z-10">
             <div className="h-6 flex items-center justify-center max-w-[92%]">

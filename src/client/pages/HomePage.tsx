@@ -517,7 +517,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-stone-500">
-                  Classement général regroupant tous les joueurs humains et toutes les IA compétitives.
+                  Minimum <strong>10 parties classées</strong> requises pour figurer au classement Elo.
                 </p>
                 <div className="inline-flex gap-1 rounded-xl bg-stone-100 p-1 text-xs font-bold">
                   {(
@@ -556,65 +556,75 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
-                    {leaderboard
-                      .filter((e) => leaderboardFilter === 'all' || e.type === leaderboardFilter)
-                      .map((e, i) => {
-                        const rate =
-                          e.rankedPlayed > 0
-                            ? Math.round((e.rankedWon / e.rankedPlayed) * 100)
-                            : 0;
-                        const isMe = e.type === 'user' && e.id === user.id;
-                        return (
-                          <tr
-                            key={`${e.type}-${e.id}`}
-                            className={isMe ? 'bg-teal-50/70' : 'hover:bg-stone-50'}
-                          >
-                            <td className="py-3 px-3 font-mono font-bold text-stone-500">
-                              {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
-                            </td>
-                            <td className="py-3 px-3">
-                              <div className="font-bold text-stone-900 flex items-center gap-1.5">
-                                {e.name}
-                                {isMe && (
-                                  <span className="text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded">
-                                    Vous
+                    {leaderboard.filter(
+                      (e) => leaderboardFilter === 'all' || e.type === leaderboardFilter
+                    ).length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-10 text-center text-sm text-stone-400">
+                          Aucun compétiteur n&apos;a encore joué 10 parties classées.
+                        </td>
+                      </tr>
+                    ) : (
+                      leaderboard
+                        .filter((e) => leaderboardFilter === 'all' || e.type === leaderboardFilter)
+                        .map((e, i) => {
+                          const rate =
+                            e.rankedPlayed > 0
+                              ? Math.round((e.rankedWon / e.rankedPlayed) * 100)
+                              : 0;
+                          const isMe = e.type === 'user' && e.id === user.id;
+                          return (
+                            <tr
+                              key={`${e.type}-${e.id}`}
+                              className={isMe ? 'bg-teal-50/70' : 'hover:bg-stone-50'}
+                            >
+                              <td className="py-3 px-3 font-mono font-bold text-stone-500">
+                                {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
+                              </td>
+                              <td className="py-3 px-3">
+                                <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                                  {e.name}
+                                  {isMe && (
+                                    <span className="text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded">
+                                      Vous
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                {e.type === 'ai' ? (
+                                  <span
+                                    title="IA"
+                                    aria-label="IA"
+                                    className="inline-flex items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 p-1.5 text-indigo-700"
+                                  >
+                                    <Cpu className="w-3.5 h-3.5" />
+                                  </span>
+                                ) : (
+                                  <span
+                                    title="Humain"
+                                    aria-label="Humain"
+                                    className="inline-flex items-center justify-center rounded-full bg-stone-100 border border-stone-200 p-1.5 text-stone-600"
+                                  >
+                                    <User className="w-3.5 h-3.5" />
                                   </span>
                                 )}
-                              </div>
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              {e.type === 'ai' ? (
-                                <span
-                                  title="IA"
-                                  aria-label="IA"
-                                  className="inline-flex items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 p-1.5 text-indigo-700"
-                                >
-                                  <Cpu className="w-3.5 h-3.5" />
-                                </span>
-                              ) : (
-                                <span
-                                  title="Humain"
-                                  aria-label="Humain"
-                                  className="inline-flex items-center justify-center rounded-full bg-stone-100 border border-stone-200 p-1.5 text-stone-600"
-                                >
-                                  <User className="w-3.5 h-3.5" />
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3 px-3 text-center font-mono text-xs">
-                              <span className="font-bold text-teal-700">{e.rankedWon}</span>
-                              <span className="text-stone-400 mx-1">/</span>
-                              <span className="font-bold text-rose-600">{e.rankedLost}</span>
-                            </td>
-                            <td className="py-3 px-3 text-center text-stone-600">
-                              {e.rankedPlayed > 0 ? `${rate}%` : '—'}
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono text-base font-extrabold text-amber-800">
-                              {e.elo}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                              </td>
+                              <td className="py-3 px-3 text-center font-mono text-xs">
+                                <span className="font-bold text-teal-700">{e.rankedWon}</span>
+                                <span className="text-stone-400 mx-1">/</span>
+                                <span className="font-bold text-rose-600">{e.rankedLost}</span>
+                              </td>
+                              <td className="py-3 px-3 text-center text-stone-600">
+                                {e.rankedPlayed > 0 ? `${rate}%` : '—'}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono text-base font-extrabold text-amber-800">
+                                {e.elo}
+                              </td>
+                            </tr>
+                          );
+                        })
+                    )}
                   </tbody>
                 </table>
               </div>
