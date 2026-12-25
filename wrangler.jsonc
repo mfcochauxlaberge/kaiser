@@ -3,6 +3,12 @@
   "name": "kaiser",
   "main": "src/worker/index.ts",
   "compatibility_date": "2025-01-29",
+  "routes": [
+    {
+      "pattern": "kaiser.mfcl.ca",
+      "custom_domain": true
+    }
+  ],
   "triggers": {
     "crons": ["*/15 * * * *"]
   },
