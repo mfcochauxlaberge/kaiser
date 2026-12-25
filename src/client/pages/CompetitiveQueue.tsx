@@ -124,7 +124,7 @@ export const CompetitiveQueue: React.FC<CompetitiveQueueProps> = ({
 
         <div className="rounded-2xl bg-amber-50/80 border border-amber-200/80 p-3 text-xs text-amber-950 text-left">
           <strong>Règle compétition :</strong> votre Elo est ajusté à la fin du match. Après{' '}
-          <strong>120 secondes d&apos;inactivité</strong> sur votre tour, votre équipe perd par forfait.
+          <strong>10 minutes d&apos;inactivité</strong> sur votre tour, votre équipe perd par forfait.
         </div>
 
         <button

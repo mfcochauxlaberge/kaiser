@@ -225,7 +225,7 @@ export type ServerMessage =
 
 export const TARGET_SCORE = 40;
 export const TURN_TIMEOUT_MS = 60_000;
-export const COMPETITIVE_TURN_TIMEOUT_MS = 120_000;
+export const COMPETITIVE_TURN_TIMEOUT_MS = 600_000; // 10 minutes
 export const ROUND_END_TIMEOUT_MS = 30_000;
 
 export const SUIT_NAMES_FR: Record<Suit, string> = {

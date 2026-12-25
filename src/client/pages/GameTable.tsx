@@ -40,6 +40,13 @@ interface GameTableProps {
 
 const BID_AMOUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
+function formatCountdown(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
 export const GameTable: React.FC<GameTableProps> = ({
   state,
   onSend,
@@ -265,7 +272,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             }`}
           >
             <Clock className="w-3 h-3" />
-            {remainingSeconds}s
+            {formatCountdown(remainingSeconds)}
           </span>
         )}
       </div>
@@ -361,7 +368,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   }`}
                 >
                   <Clock className="w-2.5 h-2.5" />
-                  {remainingSeconds}s
+                  {formatCountdown(remainingSeconds)}
                 </span>
               )}
             </div>
@@ -901,7 +908,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     {remainingSeconds !== null && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 font-mono text-xs font-extrabold px-2.5 py-1">
                         <Clock className="w-3.5 h-3.5" />
-                        {remainingSeconds}s
+                        {formatCountdown(remainingSeconds)}
                       </span>
                     )}
                   </div>
@@ -1110,7 +1117,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 </h2>
                 {state.forfeitTeam !== null && (
                   <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
-                    Forfait après {state.mode === 'competitive' ? '120' : '60'} s d&apos;inactivité
+                    Forfait après {state.mode === 'competitive' ? '10 min' : '60 s'} d&apos;inactivité
                   </div>
                 )}
                 <p className="text-sm text-stone-600 mt-1">

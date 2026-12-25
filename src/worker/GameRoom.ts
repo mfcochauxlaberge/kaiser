@@ -967,6 +967,10 @@ export class GameRoom extends DurableObject<Env> {
     const timeoutSec = Math.round(
       (room.mode === 'competitive' ? COMPETITIVE_TURN_TIMEOUT_MS : TURN_TIMEOUT_MS) / 1000
     );
+    const timeoutLabel =
+      timeoutSec >= 60 && timeoutSec % 60 === 0
+        ? `${timeoutSec / 60} minutes`
+        : `${timeoutSec} secondes`;
 
     room.forfeitTeam = forfeitTeam;
     room.winningTeam = winningTeam;
@@ -976,7 +980,7 @@ export class GameRoom extends DurableObject<Env> {
     room.turnDeadline = null;
     room.pendingAlarmKind = null;
     room.pendingAlarmAt = null;
-    room.lastActionText = `⏱️ Forfait ! ${playerName} n'a pas joué en ${timeoutSec} secondes — l'Équipe ${winningTeam === 0 ? 'A (Nord/Sud)' : 'B (Est/Ouest)'} gagne !`;
+    room.lastActionText = `⏱️ Forfait ! ${playerName} n'a pas joué en ${timeoutLabel} — l'Équipe ${winningTeam === 0 ? 'A (Nord/Sud)' : 'B (Est/Ouest)'} gagne !`;
 
     await this.persistGameFinishToD1(winningTeam, forfeitTeam);
     await this.saveRoom();
