@@ -176,13 +176,22 @@ export const GameTable: React.FC<GameTableProps> = ({
     state.capturedThreeSpadesTeam !== null ||
     state.currentTrick.some((t) => t.card.id === PENALTY_CARD_ID);
 
+  const roundPointsByTeam: [number, number] = [
+    state.tricksWon[0] +
+      (state.capturedFiveHeartsTeam === 0 ? 5 : 0) -
+      (state.capturedThreeSpadesTeam === 0 ? 3 : 0),
+    state.tricksWon[1] +
+      (state.capturedFiveHeartsTeam === 1 ? 5 : 0) -
+      (state.capturedThreeSpadesTeam === 1 ? 3 : 0),
+  ];
+
   // Compact horizontal badge for Top & Bottom players
   const renderHorizontalPlayerBadge = (seatIdx: SeatIndex, compactBottom = false) => {
     const seat = state.seats[seatIdx];
     const isActive = state.turnSeat === seatIdx && state.status === 'playing';
     const isDealer = state.dealerSeat === seatIdx;
     const isTeamA = seat.team === 0;
-    const teamScore = state.scores[seat.team];
+    const roundPts = roundPointsByTeam[seat.team];
     const seatBid = state.bids.find((b) => b.seat === seatIdx);
     const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
     const showBid = seatBid && (state.phase === 'bidding' || isBidder);
@@ -213,12 +222,12 @@ export const GameTable: React.FC<GameTableProps> = ({
             {seat.username ?? `Siège ${seatIdx + 1}`}
           </span>
           <span
-            title={`Points actuels de l'Équipe ${isTeamA ? 'A' : 'B'}`}
+            title={`Points de la ronde (Équipe ${isTeamA ? 'A' : 'B'})`}
             className={`font-mono text-[11px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
               isTeamA ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
             }`}
           >
-            {teamScore} pts
+            {roundPts} pts
           </span>
         </div>
 
@@ -269,7 +278,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     const isActive = state.turnSeat === seatIdx && state.status === 'playing';
     const isDealer = state.dealerSeat === seatIdx;
     const isTeamA = seat.team === 0;
-    const teamScore = state.scores[seat.team];
+    const roundPts = roundPointsByTeam[seat.team];
     const seatBid = state.bids.find((b) => b.seat === seatIdx);
     const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
     const showBid = seatBid && (state.phase === 'bidding' || isBidder);
@@ -308,11 +317,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {seat.username ?? `Siège ${seatIdx + 1}`}
               </span>
               <span
+                title={`Points de la ronde (Équipe ${isTeamA ? 'A' : 'B'})`}
                 className={`font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
                   isTeamA ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
                 }`}
               >
-                {teamScore}
+                {roundPts}
               </span>
             </div>
 
