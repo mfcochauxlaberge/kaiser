@@ -282,8 +282,19 @@ export class Matchmaker extends DurableObject<Env> {
       }
     }
 
-    // Shuffle participants randomly into seats 0..3 so teammate & opponents are random!
-    const shuffled = shuffle(participants);
+    // Assign seats: if 2 humans + 2 AIs, NEVER put both humans on the same team
+    // (Team A = seats 0 & 2, Team B = seats 1 & 3 -> 1 human + 1 AI per team, randomized seats)
+    let shuffled: ParticipantSpec[];
+    if (humans.length === 2) {
+      const shuffledHumans = shuffle(participants.filter((p) => !p.isBot));
+      const shuffledAis = shuffle(participants.filter((p) => p.isBot));
+      const teamA = shuffle([shuffledHumans[0], shuffledAis[0]]);
+      const teamB = shuffle([shuffledHumans[1], shuffledAis[1]]);
+      shuffled = [teamA[0], teamB[0], teamA[1], teamB[1]];
+    } else {
+      // Shuffle participants randomly into seats 0..3
+      shuffled = shuffle(participants);
+    }
 
     // Create game in D1
     const gameId = randomId(16);
