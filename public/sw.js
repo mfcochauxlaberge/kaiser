@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kaiser-pwa-v1';
+const CACHE_NAME = 'kaiser-pwa-v2';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
