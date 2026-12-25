@@ -213,31 +213,34 @@ export class Matchmaker extends DurableObject<Env> {
       const avgHumanElo =
         participants.reduce((sum, p) => sum + p.elo, 0) / Math.max(1, participants.length);
 
+      const registeredIds = new Set(AI_MODELS.map((m) => m.id));
       const { results } = await this.env.DB.prepare(
-        'SELECT id, name, elo FROM ai_models ORDER BY ABS(elo - ?) ASC'
-      )
-        .bind(Math.round(avgHumanElo))
-        .all();
+        'SELECT id, name, elo FROM ai_models'
+      ).all();
 
-      const availableModels =
-        results && results.length > 0
-          ? results.map((r) => ({
-              id: String((r as Record<string, unknown>).id),
-              name: String((r as Record<string, unknown>).name),
-              elo: Number((r as Record<string, unknown>).elo ?? DEFAULT_ELO),
-            }))
-          : AI_MODELS.map((m) => ({ id: m.id, name: m.name, elo: DEFAULT_ELO }));
+      const eloById = new Map<string, number>();
+      for (const r of (results ?? []) as Array<Record<string, unknown>>) {
+        eloById.set(String(r.id), Number(r.elo ?? DEFAULT_ELO));
+      }
 
-      const usageCount = new Map<string, number>();
-      for (let i = 0; i < aiNeeded; i++) {
-        // Pick closest-Elo model (rotating across available models when multiple exist)
-        const model = availableModels[i % availableModels.length];
-        const count = (usageCount.get(model.id) ?? 0) + 1;
-        usageCount.set(model.id, count);
-        const displayName = count === 1 ? model.name : `${model.name} #${count}`;
+      // Build list of currently registered AI models, shuffle first to break Elo ties randomly,
+      // then sort by closeness to avgHumanElo so we pick the closest-caliber distinct models.
+      const candidates = shuffle(
+        AI_MODELS.filter((m) => registeredIds.has(m.id)).map((m) => ({
+          id: m.id,
+          name: m.name,
+          elo: eloById.get(m.id) ?? DEFAULT_ELO,
+        }))
+      ).sort(
+        (a, b) => Math.abs(a.elo - avgHumanElo) - Math.abs(b.elo - avgHumanElo)
+      );
+
+      // Strictly unique: each AI model can be used AT MOST ONCE per competitive match
+      const chosenModels = candidates.slice(0, aiNeeded);
+      for (const model of chosenModels) {
         participants.push({
           userId: null,
-          username: displayName,
+          username: model.name,
           isBot: true,
           modelId: model.id,
           elo: model.elo,

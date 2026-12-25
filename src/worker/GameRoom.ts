@@ -1040,6 +1040,45 @@ export class GameRoom extends DurableObject<Env> {
       legalCardIds = getLegalCardIds(myHand, room.currentTrick);
     }
 
+    // In competitive mode while the match is in progress, anonymize all other players (human & AI alike)
+    const anonymize = room.mode === 'competitive' && room.status !== 'finished';
+
+    const displayNameForSeat = (seatIdx: SeatIndex): string => {
+      const s = room.seats[seatIdx];
+      if (!anonymize) return s.username ?? `Joueur ${seatIdx + 1}`;
+      if (mySeat !== null && seatIdx === mySeat) return s.username ?? `Joueur ${seatIdx + 1}`;
+      return `Joueur ${seatIdx + 1}`;
+    };
+
+    const publicSeats = room.seats.map((s) => {
+      if (!anonymize || (mySeat !== null && s.seat === mySeat)) {
+        return s;
+      }
+      return {
+        ...s,
+        userId: null,
+        username: `Joueur ${s.seat + 1}`,
+        isBot: false,
+        botLevel: null,
+        modelId: null,
+        elo: null,
+      };
+    }) as [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
+
+    const publicTricksHistory = (room.tricksHistory ?? []).map((t) =>
+      anonymize ? { ...t, winnerName: displayNameForSeat(t.winnerSeat) } : t
+    );
+
+    let publicLastAction = room.lastActionText;
+    if (anonymize && publicLastAction) {
+      for (const s of room.seats) {
+        if (mySeat !== null && s.seat === mySeat) continue;
+        if (s.username) {
+          publicLastAction = publicLastAction.split(s.username).join(`Joueur ${s.seat + 1}`);
+        }
+      }
+    }
+
     return {
       gameId: room.gameId,
       code: room.code,
@@ -1047,7 +1086,7 @@ export class GameRoom extends DurableObject<Env> {
       status: room.status,
       hostUserId: room.hostUserId,
       targetScore: TARGET_SCORE,
-      seats: room.seats,
+      seats: publicSeats,
       spectators: this.getSpectators(),
       roundNumber: room.roundNumber,
       phase: room.phase,
@@ -1061,7 +1100,7 @@ export class GameRoom extends DurableObject<Env> {
       noTrump: room.noTrump,
       currentTrick: room.currentTrick,
       lastTrick: room.lastTrick,
-      tricksHistory: room.tricksHistory ?? [],
+      tricksHistory: publicTricksHistory,
       leadSuit: room.currentTrick.length > 0 ? room.currentTrick[0].card.suit : null,
       trickNumber: room.trickNumber,
       tricksWon: room.tricksWon,
@@ -1072,7 +1111,9 @@ export class GameRoom extends DurableObject<Env> {
       winningTeam: room.winningTeam,
       forfeitTeam: room.forfeitTeam ?? null,
       eloChanges: room.eloChanges ?? [],
-      readyForNextRoundSeats: room.readyForNextRoundSeats ?? [],
+      readyForNextRoundSeats: anonymize
+        ? (room.readyForNextRoundSeats ?? []).filter((s) => s === mySeat)
+        : (room.readyForNextRoundSeats ?? []),
       mySeat,
       isSpectator,
       myHand,
@@ -1083,7 +1124,7 @@ export class GameRoom extends DurableObject<Env> {
         room.hands[2].length,
         room.hands[3].length,
       ],
-      lastActionText: room.lastActionText,
+      lastActionText: publicLastAction,
     };
   }
 

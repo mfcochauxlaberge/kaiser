@@ -19,7 +19,7 @@ import {
   verifyPassword,
 } from './auth';
 import type { Env } from './env';
-import { syncAIModelsToD1 } from './models';
+import { AI_MODELS, syncAIModelsToD1 } from './models';
 
 export { GameRoom } from './GameRoom';
 export { Matchmaker } from './Matchmaker';
@@ -201,9 +201,12 @@ export default {
             rankedLost: Number(r.ranked_lost ?? 0),
           });
         }
+        const registeredAiIds = new Set(AI_MODELS.map((m) => m.id));
         for (const r of (aiRows ?? []) as Array<Record<string, unknown>>) {
+          const aiId = String(r.id);
+          if (!registeredAiIds.has(aiId)) continue;
           entries.push({
-            id: String(r.id),
+            id: aiId,
             name: String(r.name),
             type: 'ai',
             description: String(r.description ?? ''),
@@ -323,12 +326,16 @@ export default {
 
           for (const g of gameRows as Array<Record<string, unknown>>) {
             const gid = String(g.id);
+            const gMode = String(g.mode ?? 'casual') as GameMode;
+            const gStatus = String(g.status) as GameStatus;
+            const hideCompetitivePlayers = gMode === 'competitive' && gStatus !== 'finished';
+            const rawPlayers = playersByGame.get(gid) ?? [];
             games.push({
               id: gid,
               code: String(g.code),
-              mode: (String(g.mode ?? 'casual') as GameMode),
-              status: String(g.status) as GameStatus,
-              hostUsername: String(g.host_username),
+              mode: gMode,
+              status: gStatus,
+              hostUsername: hideCompetitivePlayers ? 'Anonyme' : String(g.host_username),
               team0Score: Number(g.team0_score ?? 0),
               team1Score: Number(g.team1_score ?? 0),
               roundsPlayed: Number(g.rounds_played ?? 0),
@@ -339,7 +346,15 @@ export default {
               createdAt: Number(g.created_at),
               startedAt: g.started_at ? Number(g.started_at) : null,
               finishedAt: g.finished_at ? Number(g.finished_at) : null,
-              players: playersByGame.get(gid) ?? [],
+              players: hideCompetitivePlayers
+                ? rawPlayers.map((p) => ({
+                    seat: p.seat,
+                    username: `Joueur ${p.seat + 1}`,
+                    isBot: false,
+                    botLevel: null,
+                    team: p.team,
+                  }))
+                : rawPlayers,
             });
           }
         }

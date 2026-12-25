@@ -871,169 +871,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </button>
                 </div>
               )}
-
-              {/* ROUND END OVERLAY */}
-              {state.phase === 'round_end' && latestRound && (
-                <div className="z-20 w-full max-w-sm rounded-3xl bg-white/95 backdrop-blur-md border border-teal-300 p-5 shadow-2xl text-center">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 text-teal-800 px-3 py-1 text-xs font-bold mb-2">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Fin de la manche #{latestRound.roundNumber}
-                  </div>
-                  <h3 className="font-display text-2xl font-bold text-stone-900">
-                    {latestRound.bidSucceeded ? 'Contrat réussi !' : 'Contrat chuté !'}
-                  </h3>
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-2xl bg-teal-50 border border-teal-200 p-3">
-                      <div className="text-xs text-teal-800 font-bold">Équipe A (N/S)</div>
-                      <div className="text-xl font-extrabold text-stone-900 mt-0.5">
-                        {latestRound.team0RoundPts >= 0
-                          ? `+${latestRound.team0RoundPts}`
-                          : latestRound.team0RoundPts}
-                      </div>
-                      <div className="text-xs text-stone-500">
-                        Total : {latestRound.team0Total} / {TARGET_SCORE}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3">
-                      <div className="text-xs text-indigo-800 font-bold">Équipe B (E/O)</div>
-                      <div className="text-xl font-extrabold text-stone-900 mt-0.5">
-                        {latestRound.team1RoundPts >= 0
-                          ? `+${latestRound.team1RoundPts}`
-                          : latestRound.team1RoundPts}
-                      </div>
-                      <div className="text-xs text-stone-500">
-                        Total : {latestRound.team1Total} / {TARGET_SCORE}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-4 flex flex-col items-center gap-2.5">
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-900">
-                      <Clock className="w-3.5 h-3.5 text-amber-600" />
-                      Prochaine manche dans{' '}
-                      <span className="font-mono">{remainingSeconds ?? 30}s</span>
-                    </div>
-
-                    {!state.isSpectator && (
-                      <button
-                        type="button"
-                        disabled={amIReadyForNextRound}
-                        onClick={() => onSend({ type: 'ready_next_round' })}
-                        className="w-full rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:bg-teal-100 disabled:text-teal-800 disabled:cursor-default text-white font-extrabold py-2.5 px-4 text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        {amIReadyForNextRound ? (
-                          <>
-                            <Check className="w-4 h-4" />
-                            Prêt ! En attente ({readyHumanCount}/{humanSeats.length})
-                          </>
-                        ) : (
-                          <>
-                            Manche suivante
-                            {humanSeats.length > 1 && (
-                              <span className="text-xs font-semibold opacity-85">
-                                ({readyHumanCount}/{humanSeats.length} prêts)
-                              </span>
-                            )}
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* GAME OVER MODAL */}
-              {state.phase === 'game_over' && state.winningTeam !== null && (
-                <div className="z-30 w-full max-w-sm rounded-3xl bg-white/95 backdrop-blur-md border border-amber-300 p-6 shadow-2xl text-center">
-                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-600 mb-3">
-                    <Trophy className="w-8 h-8" />
-                  </div>
-                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
-                    Victoire de l&apos;Équipe {state.winningTeam === 0 ? 'A' : 'B'} !
-                  </h2>
-                  {state.forfeitTeam !== null && (
-                    <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
-                      Forfait après {state.mode === 'competitive' ? '120' : '60'} s d&apos;inactivité
-                    </div>
-                  )}
-                  <p className="text-sm text-stone-600 mt-1">
-                    {state.seats
-                      .filter((s) => s.team === state.winningTeam)
-                      .map((s) => s.username)
-                      .join(' & ')}
-                  </p>
-
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div
-                      className={`rounded-2xl p-3 border ${
-                        state.winningTeam === 0
-                          ? 'bg-teal-50 border-teal-400'
-                          : 'bg-stone-50 border-stone-200'
-                      }`}
-                    >
-                      <div className="text-xs text-teal-800 font-bold flex items-center justify-center gap-1">
-                        {state.winningTeam === 0 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
-                        Équipe A
-                      </div>
-                      <div className="text-3xl font-extrabold text-stone-900 mt-1">
-                        {state.scores[0]}
-                      </div>
-                    </div>
-                    <div
-                      className={`rounded-2xl p-3 border ${
-                        state.winningTeam === 1
-                          ? 'bg-indigo-50 border-indigo-400'
-                          : 'bg-stone-50 border-stone-200'
-                      }`}
-                    >
-                      <div className="text-xs text-indigo-800 font-bold flex items-center justify-center gap-1">
-                        {state.winningTeam === 1 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
-                        Équipe B
-                      </div>
-                      <div className="text-3xl font-extrabold text-stone-900 mt-1">
-                        {state.scores[1]}
-                      </div>
-                    </div>
-                  </div>
-
-                  {state.eloChanges && state.eloChanges.length > 0 && (
-                    <div className="mt-4 rounded-2xl bg-stone-50 border border-stone-200 p-3 text-left">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-2">
-                        Ajustement Elo
-                      </div>
-                      <div className="space-y-1.5 text-xs">
-                        {state.eloChanges.map((c) => (
-                          <div key={c.seat} className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-stone-800 truncate">
-                              {c.entityName}
-                            </span>
-                            <span className="font-mono shrink-0">
-                              <span className="text-stone-400">{c.eloBefore} → </span>
-                              <strong className="text-stone-900">{c.eloAfter}</strong>{' '}
-                              <span
-                                className={
-                                  c.delta >= 0
-                                    ? 'text-teal-700 font-extrabold'
-                                    : 'text-rose-600 font-extrabold'
-                                }
-                              >
-                                ({c.delta >= 0 ? `+${c.delta}` : c.delta})
-                              </span>
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={onLeavePage}
-                    className="mt-5 w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer"
-                  >
-                    Retour à l&apos;accueil
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 
@@ -1116,6 +953,175 @@ export const GameTable: React.FC<GameTableProps> = ({
               {renderHorizontalPlayerBadge(bottomSeat, true)}
             </div>
           </div>
+
+          {/* FULL-TABLETOP ROUND END OVERLAY (never clipped on mobile or desktop!) */}
+          {state.phase === 'round_end' && latestRound && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-[1px]">
+              <div className="w-full max-w-sm max-h-full overflow-y-auto rounded-3xl bg-white/95 backdrop-blur-md border border-teal-300 p-5 shadow-2xl text-center">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 text-teal-800 px-3 py-1 text-xs font-bold mb-2">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Fin de la manche #{latestRound.roundNumber}
+                </div>
+                <h3 className="font-display text-2xl font-bold text-stone-900">
+                  {latestRound.bidSucceeded ? 'Contrat réussi !' : 'Contrat chuté !'}
+                </h3>
+                <div className="mt-3.5 grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl bg-teal-50 border border-teal-200 p-3">
+                    <div className="text-xs text-teal-800 font-bold">Équipe A (N/S)</div>
+                    <div className="text-xl font-extrabold text-stone-900 mt-0.5">
+                      {latestRound.team0RoundPts >= 0
+                        ? `+${latestRound.team0RoundPts}`
+                        : latestRound.team0RoundPts}
+                    </div>
+                    <div className="text-xs text-stone-500">
+                      Total : {latestRound.team0Total} / {TARGET_SCORE}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3">
+                    <div className="text-xs text-indigo-800 font-bold">Équipe B (E/O)</div>
+                    <div className="text-xl font-extrabold text-stone-900 mt-0.5">
+                      {latestRound.team1RoundPts >= 0
+                        ? `+${latestRound.team1RoundPts}`
+                        : latestRound.team1RoundPts}
+                    </div>
+                    <div className="text-xs text-stone-500">
+                      Total : {latestRound.team1Total} / {TARGET_SCORE}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4 flex flex-col items-center gap-2.5">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-900">
+                    <Clock className="w-3.5 h-3.5 text-amber-600" />
+                    Prochaine manche dans{' '}
+                    <span className="font-mono">{remainingSeconds ?? 30}s</span>
+                  </div>
+
+                  {!state.isSpectator && (
+                    <button
+                      type="button"
+                      disabled={amIReadyForNextRound}
+                      onClick={() => onSend({ type: 'ready_next_round' })}
+                      className="w-full rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:bg-teal-100 disabled:text-teal-800 disabled:cursor-default text-white font-extrabold py-3 px-4 text-sm shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      {amIReadyForNextRound ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          {state.mode === 'competitive'
+                            ? 'Prêt ! En attente des autres joueurs…'
+                            : `Prêt ! En attente (${readyHumanCount}/${humanSeats.length})`}
+                        </>
+                      ) : (
+                        <>
+                          Manche suivante
+                          {state.mode !== 'competitive' && humanSeats.length > 1 && (
+                            <span className="text-xs font-semibold opacity-85">
+                              ({readyHumanCount}/{humanSeats.length} prêts)
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* FULL-TABLETOP GAME OVER MODAL (reveals real names + Elo deltas cleanly!) */}
+          {state.phase === 'game_over' && state.winningTeam !== null && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-stone-900/25 backdrop-blur-[1px]">
+              <div className="w-full max-w-sm max-h-full overflow-y-auto rounded-3xl bg-white/95 backdrop-blur-md border border-amber-300 p-5 sm:p-6 shadow-2xl text-center">
+                <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-600 mb-2.5">
+                  <Trophy className="w-7 h-7" />
+                </div>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
+                  Victoire de l&apos;Équipe {state.winningTeam === 0 ? 'A' : 'B'} !
+                </h2>
+                {state.forfeitTeam !== null && (
+                  <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
+                    Forfait après {state.mode === 'competitive' ? '120' : '60'} s d&apos;inactivité
+                  </div>
+                )}
+                <p className="text-sm text-stone-600 mt-1">
+                  {state.seats
+                    .filter((s) => s.team === state.winningTeam)
+                    .map((s) => s.username)
+                    .join(' & ')}
+                </p>
+
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div
+                    className={`rounded-2xl p-3 border ${
+                      state.winningTeam === 0
+                        ? 'bg-teal-50 border-teal-400'
+                        : 'bg-stone-50 border-stone-200'
+                    }`}
+                  >
+                    <div className="text-xs text-teal-800 font-bold flex items-center justify-center gap-1">
+                      {state.winningTeam === 0 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
+                      Équipe A
+                    </div>
+                    <div className="text-3xl font-extrabold text-stone-900 mt-1">
+                      {state.scores[0]}
+                    </div>
+                  </div>
+                  <div
+                    className={`rounded-2xl p-3 border ${
+                      state.winningTeam === 1
+                        ? 'bg-indigo-50 border-indigo-400'
+                        : 'bg-stone-50 border-stone-200'
+                    }`}
+                  >
+                    <div className="text-xs text-indigo-800 font-bold flex items-center justify-center gap-1">
+                      {state.winningTeam === 1 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
+                      Équipe B
+                    </div>
+                    <div className="text-3xl font-extrabold text-stone-900 mt-1">
+                      {state.scores[1]}
+                    </div>
+                  </div>
+                </div>
+
+                {state.eloChanges && state.eloChanges.length > 0 && (
+                  <div className="mt-4 rounded-2xl bg-stone-50 border border-stone-200 p-3 text-left">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-2">
+                      Identités révélées &amp; Ajustement Elo
+                    </div>
+                    <div className="space-y-1.5 text-xs">
+                      {state.eloChanges.map((c) => (
+                        <div key={c.seat} className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-stone-800 truncate">
+                            {c.entityName}
+                          </span>
+                          <span className="font-mono shrink-0">
+                            <span className="text-stone-400">{c.eloBefore} → </span>
+                            <strong className="text-stone-900">{c.eloAfter}</strong>{' '}
+                            <span
+                              className={
+                                c.delta >= 0
+                                  ? 'text-teal-700 font-extrabold'
+                                  : 'text-rose-600 font-extrabold'
+                              }
+                            >
+                              ({c.delta >= 0 ? `+${c.delta}` : c.delta})
+                            </span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onLeavePage}
+                  className="mt-4 w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer"
+                >
+                  Retour à l&apos;accueil
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Desktop Right Sidebar with Tabs: Pointages | Levées */}
