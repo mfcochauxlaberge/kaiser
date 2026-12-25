@@ -67,7 +67,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
             <p>
               Chaque joueur reçoit 8 cartes. À tour de rôle à partir de la gauche du donneur, chacun choisit une mise de{' '}
               <strong>1 à 12 points</strong>. Le <strong>premier joueur à parler ne peut pas passer</strong> ; les suivants
-              peuvent passer ou surenchérir. Le <strong>donneur</strong> parle en dernier et peut égaler la mise la plus haute.
+              (y compris le donneur) doivent <strong>passer</strong> ou miser <strong>strictement plus haut</strong> que la mise actuelle.
             </p>
           </section>
 

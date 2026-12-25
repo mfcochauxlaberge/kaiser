@@ -101,8 +101,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const canBidOption = (amount: number): boolean => {
     if (state.mySeat === null) return false;
     if (!state.highestBid) return true;
-    const isDealer = state.mySeat === state.dealerSeat;
-    return isDealer ? amount >= state.highestBid.amount : amount > state.highestBid.amount;
+    return amount > state.highestBid.amount;
   };
 
   const isFirstBidder = state.bids.length === 0;

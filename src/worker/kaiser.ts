@@ -98,8 +98,7 @@ export function bidStrength(amount: number, noTrump: boolean): number {
  * Validate whether a bid is legal.
  * - Bids are 1..12.
  * - The first bidder (bidsCount === 0) CANNOT pass.
- * - Subsequent bidders may pass or strictly beat the current highest bid,
- *   EXCEPT the dealer may equal the current highest bid.
+ * - Subsequent bidders (including the dealer) may pass or strictly beat the current highest bid.
  */
 export function isBidLegal(params: {
   seat: SeatIndex;
@@ -138,20 +137,10 @@ export function isBidLegal(params: {
     return { ok: true };
   }
 
-  if (isDealer) {
-    if (amount < highestBid.amount) {
-      return {
-        ok: false,
-        error: 'Le donneur doit au moins égaler la mise actuelle.',
-      };
-    }
-    return { ok: true };
-  }
-
   if (amount <= highestBid.amount) {
     return {
       ok: false,
-      error: 'Votre mise doit être supérieure à la mise actuelle.',
+      error: 'Votre mise doit être strictement supérieure à la mise actuelle.',
     };
   }
 

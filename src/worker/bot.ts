@@ -127,7 +127,7 @@ export function chooseBotBid(params: {
     if (r[0] % 100 < 55) {
       return { pass: true };
     }
-    const minAmount = highestBid ? (isDealer ? highestBid.amount : highestBid.amount + 1) : 4;
+    const minAmount = highestBid ? highestBid.amount + 1 : 4;
     if (minAmount <= 8) {
       const check = isBidLegal({
         seat,
