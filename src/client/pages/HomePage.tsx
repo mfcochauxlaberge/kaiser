@@ -117,7 +117,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const winRate =
-    user.gamesPlayed > 0 ? Math.round((user.gamesWon / user.gamesPlayed) * 100) : 0;
+    user.rankedPlayed > 0 ? Math.round((user.rankedWon / user.rankedPlayed) * 100) : 0;
 
   return (
     <div className="min-h-screen friendly-bg pb-16">
@@ -257,19 +257,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <div className="text-2xl font-extrabold text-amber-800">{user.elo}</div>
                   <div className="text-xs text-stone-500 mt-0.5">Score Elo</div>
                 </div>
-                <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-indigo-700">
-                    {user.rankedWon}/{user.rankedPlayed}
-                  </div>
-                  <div className="text-xs text-stone-500 mt-0.5">Classées gagnées</div>
-                </div>
                 <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-stone-900">{user.gamesPlayed}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Parties totales</div>
+                  <div className="text-2xl font-extrabold text-stone-900">{user.rankedPlayed}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Parties classées</div>
                 </div>
                 <div className="rounded-2xl bg-teal-50/70 border border-teal-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-teal-700">{user.gamesWon}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Victoires totales</div>
+                  <div className="text-2xl font-extrabold text-teal-700">{user.rankedWon}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Victoires</div>
+                </div>
+                <div className="rounded-2xl bg-rose-50/70 border border-rose-200/70 p-3.5">
+                  <div className="text-2xl font-extrabold text-rose-600">{user.rankedLost}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Défaites</div>
                 </div>
               </div>
             </div>
