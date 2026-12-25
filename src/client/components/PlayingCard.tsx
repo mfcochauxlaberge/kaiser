@@ -1,5 +1,12 @@
 import React from 'react';
-import { type Card, SUIT_SYMBOLS } from '../../shared/types';
+import {
+  BONUS_CARD_ID,
+  type Card,
+  formatCardLabelFr,
+  PENALTY_CARD_ID,
+  SUIT_COLORS,
+} from '../../shared/types';
+import { SuitEmblem } from './SuitEmblem';
 
 interface PlayingCardProps {
   card: Card;
@@ -13,10 +20,10 @@ interface PlayingCardProps {
 }
 
 const SIZE_CLASSES = {
-  xs: 'w-9 h-12 rounded-md text-[10px] p-1',
-  sm: 'w-[54px] h-[78px] sm:w-[68px] sm:h-[96px] rounded-xl text-xs p-1.5',
-  md: 'w-[60px] h-[86px] sm:w-[74px] sm:h-[106px] rounded-xl text-sm p-1.5',
-  fan: 'w-[58px] h-[86px] sm:w-[82px] sm:h-[118px] rounded-xl sm:rounded-2xl text-xs sm:text-sm p-1 sm:p-2',
+  xs: 'w-9 h-12 rounded-md',
+  sm: 'w-[56px] h-[80px] sm:w-[70px] sm:h-[100px] rounded-xl',
+  md: 'w-[62px] h-[88px] sm:w-[76px] sm:h-[108px] rounded-xl',
+  fan: 'w-[58px] h-[86px] sm:w-[84px] sm:h-[120px] rounded-xl',
 };
 
 export const PlayingCard: React.FC<PlayingCardProps> = ({
@@ -29,99 +36,194 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   style,
   onClick,
 }) => {
-  const isRed = card.suit === 'H' || card.suit === 'D';
-  const symbol = SUIT_SYMBOLS[card.suit];
-  const isFiveHearts = card.id === '5H';
-  const isThreeSpades = card.id === '3S';
+  const palette = SUIT_COLORS[card.suit];
+  const isLeader = card.rank === '0';
+  const isBonus = card.id === BONUS_CARD_ID; // Maréchal (+5)
+  const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier (-3)
+  const portraitSrc = `/portraits/${card.suit.toLowerCase()}.png`;
 
-  const colorClass = isRed ? 'text-rose-600' : 'text-stone-800';
+  const tooltip = isBonus
+    ? `${formatCardLabelFr(card)} : +5 points`
+    : isPenalty
+      ? `${formatCardLabelFr(card)} : -3 points`
+      : formatCardLabelFr(card);
 
   const interactiveClass = playable
-    ? 'cursor-pointer hover:-translate-y-4 hover:shadow-lg hover:ring-2 hover:ring-teal-500 transition-all duration-150'
+    ? 'cursor-pointer hover:-translate-y-4 hover:shadow-lg hover:ring-2 hover:ring-teal-600 transition-all duration-150'
     : disabled
       ? 'opacity-45 saturate-50 cursor-not-allowed pointer-events-none select-none'
       : 'select-none';
 
-  const borderClass = highlighted
-    ? 'ring-2 ring-amber-500 border-amber-400 shadow-amber-300/60'
-    : isFiveHearts
-      ? 'ring-2 ring-rose-400/80 border-rose-200'
-      : isThreeSpades
-        ? 'ring-2 ring-indigo-400/80 border-indigo-200'
-        : 'border border-stone-300';
+  const highlightClass = highlighted ? 'ring-2 ring-amber-500 shadow-amber-300/70' : '';
 
+  // Compact mini card for Trick History (Levées)
   if (size === 'xs') {
+    if (isLeader) {
+      return (
+        <div
+          style={{
+            background: '#fdf8ec',
+            border: `1.5px solid ${palette.main}`,
+            ...style,
+          }}
+          title={tooltip}
+          className={`relative inline-flex items-center justify-center overflow-hidden shadow-xs shrink-0 ${SIZE_CLASSES.xs} ${highlightClass} ${className}`}
+        >
+          <img
+            src={portraitSrc}
+            alt={tooltip}
+            className="w-[88%] h-[88%] object-contain pointer-events-none"
+          />
+          {(isBonus || isPenalty) && (
+            <span
+              className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded-full text-[7px] font-extrabold font-sans leading-tight ${
+                isBonus ? 'bg-[#b91c1c] text-white' : 'bg-[#4a280e] text-amber-200'
+              }`}
+            >
+              {isBonus ? '+5' : '-3'}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div
-        style={style}
-        title={`${card.rank}${symbol}`}
-        className={`inline-flex flex-col items-center justify-center bg-white border ${borderClass} ${SIZE_CLASSES.xs} ${colorClass} font-bold shadow-xs shrink-0 ${className}`}
+        style={{
+          background: '#fdf8ec',
+          border: '1px solid #c7b89c',
+          color: palette.dark,
+          fontFamily: "Georgia, 'Times New Roman', serif",
+          ...style,
+        }}
+        title={tooltip}
+        className={`relative inline-flex flex-col items-center justify-center font-bold shadow-xs shrink-0 ${SIZE_CLASSES.xs} ${highlightClass} ${className}`}
       >
-        <span className="leading-none">{card.rank}</span>
-        <span className="text-xs leading-none mt-0.5">{symbol}</span>
+        <span className="text-[11px] leading-none">{card.rank}</span>
+        <SuitEmblem suit={card.suit} className="w-3.5 h-3.5 mt-0.5" />
       </div>
     );
   }
 
+  const badgeHtml =
+    isBonus || isPenalty ? (
+      <div className="absolute bottom-1 sm:bottom-1.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+        <span
+          className={`px-1.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold font-sans leading-none shadow-xs ${
+            isBonus
+              ? 'bg-[#b91c1c] text-white ring-1 ring-amber-200'
+              : 'bg-[#4a280e] text-amber-200 ring-1 ring-amber-300/80'
+          }`}
+        >
+          {isBonus ? '+5' : '-3'}
+        </span>
+      </div>
+    ) : null;
+
+  // Card "0": Pure hand-drawn Head-of-State portrait, NO corner logos, NO "0" digit!
+  if (isLeader) {
+    return (
+      <button
+        type="button"
+        disabled={!playable}
+        aria-disabled={!playable}
+        onClick={playable ? onClick : undefined}
+        title={tooltip}
+        style={{
+          background: '#fdf8ec',
+          border: `2px solid ${palette.main}`,
+          ...style,
+        }}
+        className={`relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
+      >
+        {/* Delicate inner vintage hairline border */}
+        <div
+          className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none z-10"
+          style={{ border: `1px solid ${palette.main}66` }}
+        />
+        {/* Transparent hand-drawn portrait */}
+        <img
+          src={portraitSrc}
+          alt={tooltip}
+          draggable={false}
+          className="absolute inset-1.5 sm:inset-2 w-[calc(100%-12px)] sm:w-[calc(100%-16px)] h-[calc(100%-12px)] sm:h-[calc(100%-16px)] object-contain object-center pointer-events-none"
+        />
+        {badgeHtml}
+      </button>
+    );
+  }
+
+  // Numbered cards 1 to 7: Vintage parchment, serif digits, emblem strictly dead-center
   return (
     <button
       type="button"
       disabled={!playable}
       aria-disabled={!playable}
       onClick={playable ? onClick : undefined}
-      style={style}
-      title={
-        isFiveHearts
-          ? '5 de Cœur (+5 points)'
-          : isThreeSpades
-            ? '3 de Pique (-3 points)'
-            : `${card.rank}${symbol}`
-      }
-      className={`relative flex flex-col justify-between bg-gradient-to-br from-white via-[#fffdf9] to-stone-50 card-shadow ${SIZE_CLASSES[size]} ${borderClass} ${interactiveClass} ${colorClass} ${className}`}
+      title={tooltip}
+      style={{
+        background: '#fdf8ec',
+        border: '1.5px solid #c7b89c',
+        color: palette.dark,
+        fontFamily: "Georgia, 'Times New Roman', serif",
+        ...style,
+      }}
+      className={`relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
     >
-      {/* Top-left index */}
-      <div className="flex flex-col items-center leading-none self-start font-extrabold">
-        <span className={size === 'sm' ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'}>
-          {card.rank}
-        </span>
-        <span className={size === 'sm' ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'}>
-          {symbol}
-        </span>
-      </div>
+      {/* Inner vintage hairline frame */}
+      <div
+        className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none"
+        style={{ border: `1px solid ${palette.main}55` }}
+      />
 
-      {/* Center pip */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+      {/* Top-left index */}
+      <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 flex flex-col items-center leading-none z-10">
         <span
           className={
             size === 'sm'
-              ? 'text-xl sm:text-2xl'
-              : size === 'md'
-                ? 'text-2xl sm:text-3xl'
-                : 'text-2xl sm:text-4xl'
+              ? 'text-xs sm:text-sm font-bold'
+              : 'text-xs sm:text-base font-bold'
           }
         >
-          {symbol}
-        </span>
-        {isFiveHearts && (
-          <span className="mt-0.5 rounded-full bg-rose-500 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-white shadow-xs">
-            +5
-          </span>
-        )}
-        {isThreeSpades && (
-          <span className="mt-0.5 rounded-full bg-indigo-700 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wide text-amber-200 shadow-xs">
-            -3
-          </span>
-        )}
-      </div>
-
-      {/* Bottom-right index */}
-      <div className="flex flex-col items-center leading-none self-end rotate-180 font-extrabold">
-        <span className={size === 'sm' ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'}>
           {card.rank}
         </span>
-        <span className={size === 'sm' ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'}>
-          {symbol}
+        <SuitEmblem
+          suit={card.suit}
+          className={size === 'sm' ? 'w-2.5 h-2.5 sm:w-3 sm:h-3 mt-0.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5'}
+        />
+      </div>
+
+      {/* Dead-center suit emblem — NEVER shifts */}
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+        <SuitEmblem
+          suit={card.suit}
+          className={
+            size === 'sm'
+              ? 'w-7 h-7 sm:w-8 sm:h-8'
+              : size === 'md'
+                ? 'w-8 h-8 sm:w-9 sm:h-9'
+                : 'w-7 h-7 sm:w-10 sm:h-10'
+          }
+        />
+      </div>
+
+      {badgeHtml}
+
+      {/* Bottom-right index */}
+      <div className="absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 flex flex-col items-center leading-none rotate-180 z-10">
+        <span
+          className={
+            size === 'sm'
+              ? 'text-xs sm:text-sm font-bold'
+              : 'text-xs sm:text-base font-bold'
+          }
+        >
+          {card.rank}
         </span>
+        <SuitEmblem
+          suit={card.suit}
+          className={size === 'sm' ? 'w-2.5 h-2.5 sm:w-3 sm:h-3 mt-0.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5'}
+        />
       </div>
     </button>
   );

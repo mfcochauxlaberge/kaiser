@@ -1,12 +1,15 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  BONUS_CARD_ID,
   BOT_LEVEL_LABELS_FR,
   type BidEntry,
   type BotLevel,
   type Card,
   type ClientMessage,
   type CompletedTrick,
+  formatCardLabelFr,
   type GameStatus,
+  PENALTY_CARD_ID,
   type PublicGameState,
   type RoundPhase,
   type RoundSummary,
@@ -16,7 +19,6 @@ import {
   type SpectatorInfo,
   type Suit,
   SUIT_NAMES_FR,
-  SUIT_SYMBOLS,
   TARGET_SCORE,
   TURN_TIMEOUT_MS,
   type TeamIndex,
@@ -633,10 +635,11 @@ export class GameRoom extends DurableObject<Env> {
 
     const playerName = room.seats[seat].username ?? `Siège ${seat + 1}`;
     const prefix = autoPlayed ? '⏱️ Auto — ' : '';
+    const cardLabel = formatCardLabelFr(card);
     if (definedTrump) {
-      room.lastActionText = `${prefix}${playerName} joue ${card.rank}${SUIT_SYMBOLS[card.suit]} — L'atout est ${SUIT_NAMES_FR[card.suit]} (${SUIT_SYMBOLS[card.suit]}) !`;
+      room.lastActionText = `${prefix}${playerName} joue ${cardLabel} — L'atout est ${SUIT_NAMES_FR[card.suit]} !`;
     } else {
-      room.lastActionText = `${prefix}${playerName} joue ${card.rank}${SUIT_SYMBOLS[card.suit]}`;
+      room.lastActionText = `${prefix}${playerName} joue ${cardLabel}`;
     }
 
     if (room.currentTrick.length < 4) {
@@ -653,10 +656,10 @@ export class GameRoom extends DurableObject<Env> {
     const winnerName = room.seats[winnerSeat].username ?? `Siège ${winnerSeat + 1}`;
 
     room.tricksWon[winnerTeam] += 1;
-    if (room.currentTrick.some((t) => t.card.id === '5H')) {
+    if (room.currentTrick.some((t) => t.card.id === BONUS_CARD_ID)) {
       room.capturedFiveHeartsTeam = winnerTeam;
     }
-    if (room.currentTrick.some((t) => t.card.id === '3S')) {
+    if (room.currentTrick.some((t) => t.card.id === PENALTY_CARD_ID)) {
       room.capturedThreeSpadesTeam = winnerTeam;
     }
 

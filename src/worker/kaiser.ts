@@ -10,26 +10,24 @@ import {
   type TrickCard,
 } from '../shared/types';
 
-export const SUITS: Suit[] = ['S', 'H', 'C', 'D'];
+export const SUITS: Suit[] = ['FR', 'RU', 'DE', 'EN'];
 
 export const RANK_POWER: Record<Rank, number> = {
-  A: 14,
-  K: 13,
-  Q: 12,
-  J: 11,
-  '10': 10,
-  '9': 9,
-  '8': 8,
   '7': 7,
+  '6': 6,
   '5': 5,
+  '4': 4,
   '3': 3,
+  '2': 2,
+  '1': 1,
+  '0': 0,
 };
 
 const SUIT_SORT_ORDER: Record<Suit, number> = {
-  S: 0,
-  H: 1,
-  C: 2,
-  D: 3,
+  FR: 0,
+  RU: 1,
+  DE: 2,
+  EN: 3,
 };
 
 export function seatToTeam(seat: SeatIndex): TeamIndex {
@@ -45,23 +43,17 @@ export function partnerSeat(seat: SeatIndex): SeatIndex {
 }
 
 /**
- * Standard 32-card Kaiser deck:
- * - Spades (S): A, K, Q, J, 10, 9, 8, 3 (3♠ = -3 pts)
- * - Hearts (H): A, K, Q, J, 10, 9, 8, 5 (5♥ = +5 pts)
- * - Clubs  (C): A, K, Q, J, 10, 9, 8, 7
- * - Diamonds(D): A, K, Q, J, 10, 9, 8, 7
+ * Authentic 32-card Kaiser deck (0 to 7 in 4 colors):
+ * - FR (Rouge): 7..1 + 0 (Maréchal = +5 pts)
+ * - RU (Vert):  7..1 + 0 (Tsar)
+ * - DE (Brun):  7..1 + 0 (Chancelier = -3 pts)
+ * - EN (Bleu):  7..1 + 0 (Roi)
  */
 export function createDeck(): Card[] {
-  const highRanks: Rank[] = ['A', 'K', 'Q', 'J', '10', '9', '8'];
-  const lowBySuit: Record<Suit, Rank> = {
-    S: '3',
-    H: '5',
-    C: '7',
-    D: '7',
-  };
+  const ranks: Rank[] = ['7', '6', '5', '4', '3', '2', '1', '0'];
   const deck: Card[] = [];
   for (const suit of SUITS) {
-    for (const rank of [...highRanks, lowBySuit[suit]]) {
+    for (const rank of ranks) {
       deck.push({ suit, rank, id: `${rank}${suit}` });
     }
   }
@@ -253,13 +245,12 @@ export function computeRoundSummary(params: {
 
   const rawByTeam: [number, number] = [raw0, raw1];
   const bidSucceeded = rawByTeam[bidderTeam] >= bidAmount;
-  const multiplier = bidNoTrump ? 2 : 1;
 
   const roundPts: [number, number] = [raw0, raw1];
   if (bidSucceeded) {
-    roundPts[bidderTeam] = rawByTeam[bidderTeam] * multiplier;
+    roundPts[bidderTeam] = rawByTeam[bidderTeam];
   } else {
-    roundPts[bidderTeam] = -bidAmount * multiplier;
+    roundPts[bidderTeam] = -bidAmount;
   }
 
   const newScores: [number, number] = [

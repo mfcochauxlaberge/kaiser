@@ -1,6 +1,8 @@
 import {
+  BONUS_CARD_ID,
   type BotLevel,
   type Card,
+  PENALTY_CARD_ID,
   type SeatIndex,
   type Suit,
   type TrickCard,
@@ -36,15 +38,16 @@ function evaluateSuitStrength(hand: Card[], suit: Suit): number {
   const cards = hand.filter((c) => c.suit === suit);
   let score = 0;
   for (const c of cards) {
-    if (c.rank === 'A') score += 1.6;
-    else if (c.rank === 'K') score += 1.1;
-    else if (c.rank === 'Q') score += 0.7;
-    else if (c.rank === 'J') score += 0.4;
-    else if (c.rank === '10') score += 0.25;
+    if (c.rank === '7') score += 1.6;
+    else if (c.rank === '6') score += 1.1;
+    else if (c.rank === '5') score += 0.7;
+    else if (c.rank === '4') score += 0.4;
+    else if (c.rank === '3') score += 0.25;
     else score += 0.1;
   }
   if (cards.length >= 4) score += (cards.length - 3) * 0.9;
-  if (suit === 'H' && cards.some((c) => c.id === '5H') && cards.length >= 3) {
+  // Protecting Maréchal (+5, 0FR) with Rouge trump is very valuable
+  if (suit === 'FR' && cards.some((c) => c.id === BONUS_CARD_ID) && cards.length >= 3) {
     score += 1.4;
   }
   return score;
@@ -53,9 +56,8 @@ function evaluateSuitStrength(hand: Card[], suit: Suit): number {
 function estimateHandPoints(hand: Card[]): {
   bestSuit: Suit;
   bestSuitExpected: number;
-  noTrumpExpected: number;
 } {
-  let bestSuit: Suit = 'S';
+  let bestSuit: Suit = 'FR';
   let bestSuitVal = -1;
 
   for (const suit of SUITS) {
@@ -73,40 +75,30 @@ function estimateHandPoints(hand: Card[]): {
   for (const suit of SUITS) {
     if (suit === bestSuit) continue;
     const sc = hand.filter((c) => c.suit === suit);
-    if (sc.some((c) => c.rank === 'A')) expected += 1.1;
-    if (sc.some((c) => c.rank === 'K') && sc.length >= 2) expected += 0.55;
+    if (sc.some((c) => c.rank === '7')) expected += 1.1;
+    if (sc.some((c) => c.rank === '6') && sc.length >= 2) expected += 0.55;
     if (sc.length === 0 && trumps.length >= 3) expected += 0.9;
-    if (sc.length === 1 && trumps.length >= 3 && sc[0].id !== '5H') expected += 0.45;
+    if (sc.length === 1 && trumps.length >= 3 && sc[0].id !== BONUS_CARD_ID) expected += 0.45;
   }
 
-  const has5H = hand.some((c) => c.id === '5H');
-  if (has5H) {
-    const hearts = hand.filter((c) => c.suit === 'H');
-    if (bestSuit === 'H' && hearts.length >= 3) expected += 2.2;
-    else if (hearts.some((c) => c.rank === 'A')) expected += 1.5;
+  const hasBonus = hand.some((c) => c.id === BONUS_CARD_ID);
+  if (hasBonus) {
+    const frCards = hand.filter((c) => c.suit === 'FR');
+    if (bestSuit === 'FR' && frCards.length >= 3) expected += 2.2;
+    else if (frCards.some((c) => c.rank === '7')) expected += 1.5;
     else expected += 0.4;
   }
 
-  const has3S = hand.some((c) => c.id === '3S');
-  if (has3S) {
-    const spades = hand.filter((c) => c.suit === 'S');
-    if (spades.length === 1 && bestSuit !== 'S') expected += 0.3;
+  const hasPenalty = hand.some((c) => c.id === PENALTY_CARD_ID);
+  if (hasPenalty) {
+    const deCards = hand.filter((c) => c.suit === 'DE');
+    if (deCards.length === 1 && bestSuit !== 'DE') expected += 0.3;
     else expected -= 0.7;
   }
-
-  let ntExpected = 1.5;
-  for (const suit of SUITS) {
-    const sc = hand.filter((c) => c.suit === suit);
-    if (sc.some((c) => c.rank === 'A')) ntExpected += 1.3;
-    if (sc.some((c) => c.rank === 'K') && sc.length >= 2) ntExpected += 0.8;
-    if (sc.some((c) => c.rank === 'Q') && sc.length >= 3) ntExpected += 0.4;
-  }
-  if (has5H && hand.some((c) => c.id === 'AH')) ntExpected += 1.5;
 
   return {
     bestSuit,
     bestSuitExpected: expected,
-    noTrumpExpected: ntExpected,
   };
 }
 
@@ -167,7 +159,6 @@ export function chooseBotBid(params: {
     };
   }
 
-  // Subsequent bidders find cheapest legal bid <= targetBid
   const candidates: Array<{ amount: number; noTrump: boolean }> = [];
   for (let amt = 1; amt <= targetBid; amt++) {
     candidates.push({ amount: amt, noTrump: false });
@@ -182,7 +173,7 @@ export function chooseBotBid(params: {
         highestBid,
         pass: false,
         amount: c.amount,
-        noTrump: c.noTrump,
+        noTrump: false,
       }).ok
   );
 
@@ -191,7 +182,7 @@ export function chooseBotBid(params: {
   }
 
   legal.sort((a, b) => bidStrength(a.amount, a.noTrump) - bidStrength(b.amount, b.noTrump));
-  return { pass: false, amount: legal[0].amount, noTrump: legal[0].noTrump };
+  return { pass: false, amount: legal[0].amount, noTrump: false };
 }
 
 export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
@@ -207,13 +198,14 @@ export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
     return randomPick(legalCards);
   }
 
-  // First card of the round defines trump when !noTrump!
-  // Lead a strong card (avoiding 5H/3S) from the bot's best suit to establish trump.
+  // First card of the round defines trump! Lead a strong card from best suit.
   if (trickNumber === 1 && currentTrick.length === 0 && !noTrump && trumpSuit === null) {
     const bestSuit = estimateHandPoints(hand).bestSuit;
     const suitCards = legalCards.filter((c) => c.suit === bestSuit);
     if (suitCards.length > 0) {
-      const safeCards = suitCards.filter((c) => c.id !== '5H' && c.id !== '3S');
+      const safeCards = suitCards.filter(
+        (c) => c.id !== BONUS_CARD_ID && c.id !== PENALTY_CARD_ID
+      );
       const pool = safeCards.length > 0 ? safeCards : suitCards;
       pool.sort((a, b) => RANK_POWER[b.rank] - RANK_POWER[a.rank]);
       return pool[0];
@@ -221,14 +213,14 @@ export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
   }
 
   const pSeat = partnerSeat(seat);
-  const trickHas5H = currentTrick.some((t) => t.card.id === '5H');
-  const trickHas3S = currentTrick.some((t) => t.card.id === '3S');
+  const trickHasBonus = currentTrick.some((t) => t.card.id === BONUS_CARD_ID);
+  const trickHasPenalty = currentTrick.some((t) => t.card.id === PENALTY_CARD_ID);
   const isLeading = currentTrick.length === 0;
   const isLast = currentTrick.length === 3;
 
   const playedSet = new Set(playedCards.map((c) => c.id));
   const isBossInSuit = (card: Card): boolean => {
-    const suitRanks: Array<Card['rank']> = ['A', 'K', 'Q', 'J', '10', '9', '8'];
+    const suitRanks: Array<Card['rank']> = ['7', '6', '5', '4', '3', '2', '1', '0'];
     for (const r of suitRanks) {
       if (RANK_POWER[r] <= RANK_POWER[card.rank]) break;
       if (!playedSet.has(`${r}${card.suit}`)) return false;
@@ -242,19 +234,23 @@ export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
     const power = RANK_POWER[card.rank];
 
     if (isLeading) {
-      if (card.id === '5H') return -100;
-      if (card.id === '3S') {
+      if (card.id === BONUS_CARD_ID) return -100;
+      if (card.id === PENALTY_CARD_ID) {
         return level === 'very_good' ? -25 : -10;
       }
       if (!isTrump && isBossInSuit(card)) {
         score += 35;
-        if (card.suit === 'H' && !playedSet.has('5H') && !hand.some((c) => c.id === '5H')) {
+        if (
+          card.suit === 'FR' &&
+          !playedSet.has(BONUS_CARD_ID) &&
+          !hand.some((c) => c.id === BONUS_CARD_ID)
+        ) {
           score += level === 'very_good' ? 15 : 5;
         }
       } else if (isTrump && isBossInSuit(card)) {
         score += level === 'very_good' ? 28 : 18;
       } else {
-        score += (15 - power) * 1.2;
+        score += (8 - power) * 2.2;
         if (isTrump) score -= 8;
       }
       return score;
@@ -268,7 +264,7 @@ export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
     const iWin = newWinner === seat;
     const teamWins = newWinner === seat || newWinner === pSeat;
 
-    if (card.id === '5H') {
+    if (card.id === BONUS_CARD_ID) {
       if (partnerWinning && (isLast || level === 'good')) {
         return 120;
       }
@@ -282,7 +278,7 @@ export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
       return -120;
     }
 
-    if (card.id === '3S') {
+    if (card.id === PENALTY_CARD_ID) {
       if (!teamWins) {
         return 115;
       }
@@ -292,24 +288,24 @@ export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
       return -60;
     }
 
-    if (trickHas3S) {
+    if (trickHasPenalty) {
       if (iWin) {
         score -= 75;
       } else if (!teamWins) {
         score += 45;
       }
-      if (!iWin) score += power * 1.5;
+      if (!iWin) score += power * 2.5;
       return score;
     }
 
-    if (trickHas5H) {
+    if (trickHasBonus) {
       if (partnerWinning && isLast) {
-        return 50 - power - (isTrump ? 10 : 0);
+        return 50 - power * 2 - (isTrump ? 10 : 0);
       }
       if (iWin) {
-        return 90 + (isLast ? 15 - power : power * 0.5) - (isTrump ? 3 : 0);
+        return 90 + (isLast ? (8 - power) * 2 : power) - (isTrump ? 3 : 0);
       }
-      return -power - (isTrump ? 15 : 0);
+      return -power * 2 - (isTrump ? 15 : 0);
     }
 
     if (partnerWinning) {
@@ -318,21 +314,21 @@ export function chooseBotCard(level: BotLevel, ctx: BotPlayContext): Card {
         isLast ||
         (level === 'very_good' &&
           (isBossInSuit(winCard) ||
-            (trumpSuit !== null && winCard.suit === trumpSuit && RANK_POWER[winCard.rank] >= 12)));
+            (trumpSuit !== null && winCard.suit === trumpSuit && RANK_POWER[winCard.rank] >= 5)));
 
       if (partnerSafe) {
-        return 30 - power * 1.5 - (isTrump ? 18 : 0);
+        return 30 - power * 2.5 - (isTrump ? 18 : 0);
       }
     }
 
     if (iWin) {
       if (isLast) {
-        score += 42 - power * 1.2 - (isTrump ? 6 : 0);
+        score += 42 - power * 2 - (isTrump ? 6 : 0);
       } else {
         score += 34 + (isBossInSuit(card) ? 10 : 0) - (isTrump ? 4 : 0);
       }
     } else {
-      score += 10 - power * 1.6 - (isTrump ? 22 : 0);
+      score += 10 - power * 2.6 - (isTrump ? 22 : 0);
     }
 
     return score;

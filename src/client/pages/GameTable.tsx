@@ -21,11 +21,12 @@ import {
   type CompletedTrick,
   type PublicGameState,
   type SeatIndex,
+  SUIT_COLORS,
   SUIT_NAMES_FR,
-  SUIT_SYMBOLS,
   TARGET_SCORE,
 } from '../../shared/types';
 import { PlayingCard } from '../components/PlayingCard';
+import { SuitEmblem } from '../components/SuitEmblem';
 
 interface GameTableProps {
   state: PublicGameState;
@@ -319,15 +320,15 @@ export const GameTable: React.FC<GameTableProps> = ({
             <div className="text-stone-900 font-extrabold text-base mt-0.5">
               {state.tricksWon[0]} levée{state.tricksWon[0] > 1 ? 's' : ''}
             </div>
-            <div className="flex gap-1 mt-1">
+            <div className="flex flex-wrap gap-1 mt-1">
               {state.capturedFiveHeartsTeam === 0 && (
-                <span className="text-[10px] font-bold bg-rose-500 text-white px-1.5 py-0.5 rounded">
-                  5♥ +5
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#b91c1c] text-white px-1.5 py-0.5 rounded">
+                  Maréchal +5
                 </span>
               )}
               {state.capturedThreeSpadesTeam === 0 && (
-                <span className="text-[10px] font-bold bg-indigo-700 text-amber-200 px-1.5 py-0.5 rounded">
-                  3♠ -3
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#4a280e] text-amber-200 px-1.5 py-0.5 rounded">
+                  Chancelier -3
                 </span>
               )}
             </div>
@@ -337,15 +338,15 @@ export const GameTable: React.FC<GameTableProps> = ({
             <div className="text-stone-900 font-extrabold text-base mt-0.5">
               {state.tricksWon[1]} levée{state.tricksWon[1] > 1 ? 's' : ''}
             </div>
-            <div className="flex gap-1 mt-1">
+            <div className="flex flex-wrap gap-1 mt-1">
               {state.capturedFiveHeartsTeam === 1 && (
-                <span className="text-[10px] font-bold bg-rose-500 text-white px-1.5 py-0.5 rounded">
-                  5♥ +5
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#b91c1c] text-white px-1.5 py-0.5 rounded">
+                  Maréchal +5
                 </span>
               )}
               {state.capturedThreeSpadesTeam === 1 && (
-                <span className="text-[10px] font-bold bg-indigo-700 text-amber-200 px-1.5 py-0.5 rounded">
-                  3♠ -3
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#4a280e] text-amber-200 px-1.5 py-0.5 rounded">
+                  Chancelier -3
                 </span>
               )}
             </div>
@@ -380,12 +381,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <td className="py-2 px-2 font-mono text-stone-400">{r.roundNumber}</td>
                     <td className="py-2 px-2">
                       <span
-                        className={`font-bold ${
+                        className={`inline-flex items-center gap-1 font-bold ${
                           r.bidSucceeded ? 'text-teal-700' : 'text-rose-600'
                         }`}
                       >
                         {r.bidAmount}
-                        {r.trumpSuit ? ` ${SUIT_SYMBOLS[r.trumpSuit]}` : ''}
+                        {r.trumpSuit && <SuitEmblem suit={r.trumpSuit} className="w-3.5 h-3.5" />}
                       </span>
                       <span className="text-[10px] text-stone-400 ml-1">
                         ({r.bidderTeam === 0 ? 'A' : 'B'})
@@ -459,12 +460,15 @@ export const GameTable: React.FC<GameTableProps> = ({
             >
               {/* Round header + winner of the round (manche) */}
               <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-stone-200">
-                <span className="text-xs font-extrabold text-stone-900">
+                <span className="text-xs font-extrabold text-stone-900 inline-flex items-center gap-1">
                   Manche #{roundNum}
                   {roundSummary && (
-                    <span className="ml-1.5 font-semibold text-stone-500">
+                    <span className="ml-1 font-semibold text-stone-500 inline-flex items-center gap-1">
                       (Contrat {roundSummary.bidAmount}
-                      {roundSummary.trumpSuit ? ` ${SUIT_SYMBOLS[roundSummary.trumpSuit]}` : ''})
+                      {roundSummary.trumpSuit && (
+                        <SuitEmblem suit={roundSummary.trumpSuit} className="w-3 h-3" />
+                      )}
+                      )
                     </span>
                   )}
                 </span>
@@ -534,7 +538,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     </div>
   );
 
-  const trumpIsRed = state.trumpSuit === 'H' || state.trumpSuit === 'D';
+  const trumpColor = state.trumpSuit ? SUIT_COLORS[state.trumpSuit].main : undefined;
 
   return (
     <div className="min-h-screen friendly-bg text-stone-800 flex flex-col">
@@ -589,11 +593,10 @@ export const GameTable: React.FC<GameTableProps> = ({
               </span>
               {state.trumpSuit ? (
                 <span
-                  className={`text-xs sm:text-sm font-extrabold flex items-center gap-1 ${
-                    trumpIsRed ? 'text-rose-600' : 'text-stone-900'
-                  }`}
+                  style={{ color: trumpColor }}
+                  className="text-xs sm:text-sm font-extrabold flex items-center gap-1"
                 >
-                  <span className="text-base leading-none">{SUIT_SYMBOLS[state.trumpSuit]}</span>
+                  <SuitEmblem suit={state.trumpSuit} className="w-4 h-4" />
                   {SUIT_NAMES_FR[state.trumpSuit]}
                 </span>
               ) : state.phase === 'bidding' ? (
@@ -918,14 +921,20 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Fixed-height turn guidance slot */}
                 <div className="h-7 flex items-center justify-center">
                   {isMyTurn && state.phase === 'playing' && (
-                    <div className="inline-flex items-center gap-2 rounded-full bg-teal-600 text-white px-3.5 py-1 text-xs font-bold shadow-md">
-                      <span>
-                        {isFirstCardDefiningTrump
-                          ? "À vous ! Votre 1re carte définit l'atout"
-                          : state.leadSuit
-                            ? `À vous ! Fournissez ${SUIT_SYMBOLS[state.leadSuit]} ${SUIT_NAMES_FR[state.leadSuit]}`
-                            : 'À vous ! Entamez la levée'}
-                      </span>
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 text-white px-3.5 py-1 text-xs font-bold shadow-md">
+                      {isFirstCardDefiningTrump ? (
+                        <span>À vous ! Votre 1re carte définit l&apos;atout</span>
+                      ) : state.leadSuit ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          À vous ! Fournissez
+                          <span className="inline-flex items-center gap-1 bg-white/95 px-2 py-0.5 rounded-full" style={{ color: SUIT_COLORS[state.leadSuit].main }}>
+                            <SuitEmblem suit={state.leadSuit} className="w-3.5 h-3.5" />
+                            {SUIT_NAMES_FR[state.leadSuit]}
+                          </span>
+                        </span>
+                      ) : (
+                        <span>À vous ! Entamez la levée</span>
+                      )}
                     </div>
                   )}
                 </div>

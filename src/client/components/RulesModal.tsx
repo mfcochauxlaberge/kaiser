@@ -1,5 +1,6 @@
 import React from 'react';
 import { X, Sparkles } from 'lucide-react';
+import { SuitEmblem } from './SuitEmblem';
 
 interface RulesModalProps {
   open: boolean;
@@ -35,9 +36,29 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
             <p>
               Le Kaiser se joue à <strong>4 joueurs</strong> formant <strong>2 équipes</strong> de partenaires assis face à face :
               <strong> Équipe A (Nord &amp; Sud)</strong> contre <strong>Équipe B (Est &amp; Ouest)</strong>.
-              Le paquet comprend l&apos;As jusqu&apos;au 8 dans chaque couleur, plus le 7♣, le 7♦, le{' '}
-              <span className="text-rose-600 font-bold">5♥ (+5 points)</span> et le{' '}
-              <span className="text-indigo-700 font-bold">3♠ (-3 points)</span>.
+              Le paquet comprend <strong>4 couleurs</strong> :
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-200 text-[#b91c1c] px-2.5 py-1">
+                <SuitEmblem suit="FR" className="w-3.5 h-3.5" /> Rouge
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 border border-green-200 text-[#15803d] px-2.5 py-1">
+                <SuitEmblem suit="RU" className="w-3.5 h-3.5" /> Vert
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-300 text-[#7c4a21] px-2.5 py-1">
+                <SuitEmblem suit="DE" className="w-3.5 h-3.5" /> Brun
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 border border-blue-200 text-[#1d4ed8] px-2.5 py-1">
+                <SuitEmblem suit="EN" className="w-3.5 h-3.5" /> Bleu
+              </span>
+            </div>
+            <p className="mt-2">
+              Chaque couleur contient les cartes de <strong>7</strong> (la plus forte) à <strong>1</strong>, ainsi qu&apos;une{' '}
+              <strong>carte personnage (0)</strong> : le{' '}
+              <span className="text-[#b91c1c] font-bold">Maréchal Rouge (+5 points)</span>, le{' '}
+              <span className="text-[#7c4a21] font-bold">Chancelier Brun (-3 points)</span>, le{' '}
+              <span className="text-[#15803d] font-bold">Tsar Vert</span> et le{' '}
+              <span className="text-[#1d4ed8] font-bold">Roi Bleu</span>.
             </p>
           </section>
 
@@ -63,7 +84,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
             <h3 className="font-bold text-teal-700 mb-1">4. Pointage et victoire à 40 points</h3>
             <ul className="list-disc list-inside space-y-1">
               <li>Chaque levée remportée vaut <strong>+1 point</strong>.</li>
-              <li>Capturer le <strong>5♥</strong> rapporte <strong>+5 points</strong> ; capturer le <strong>3♠</strong> retire <strong>-3 points</strong>.</li>
+              <li>Capturer le <strong>Maréchal Rouge</strong> rapporte <strong>+5 points</strong> ; capturer le <strong>Chancelier Brun</strong> retire <strong>-3 points</strong>.</li>
               <li>Si l&apos;équipe qui a misé atteint son contrat, elle inscrit ses points. Sinon, elle <strong>chute</strong> et perd le montant de sa mise.</li>
               <li>L&apos;équipe adverse inscrit toujours ses points récoltés.</li>
               <li>La première équipe à atteindre <strong>40 points</strong> remporte la partie !</li>

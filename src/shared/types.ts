@@ -1,11 +1,14 @@
-export type Suit = 'S' | 'H' | 'C' | 'D';
-export type Rank = 'A' | 'K' | 'Q' | 'J' | '10' | '9' | '8' | '7' | '5' | '3';
+export type Suit = 'FR' | 'RU' | 'DE' | 'EN';
+export type Rank = '7' | '6' | '5' | '4' | '3' | '2' | '1' | '0';
 
 export interface Card {
   suit: Suit;
   rank: Rank;
-  id: string; // e.g., "5H", "3S", "AS"
+  id: string; // e.g., "0FR" (Maréchal +5), "0DE" (Chancelier -3), "7FR"
 }
+
+export const BONUS_CARD_ID = '0FR'; // Maréchal (Rouge) = +5 pts
+export const PENALTY_CARD_ID = '0DE'; // Chancelier (Brun) = -3 pts
 
 export type BotLevel = 'bad' | 'good' | 'very_good';
 export type SeatIndex = 0 | 1 | 2 | 3;
@@ -73,8 +76,8 @@ export interface RoundSummary {
   team1RoundPts: number;
   team0Total: number;
   team1Total: number;
-  fiveHeartsTeam: TeamIndex;
-  threeSpadesTeam: TeamIndex;
+  fiveHeartsTeam: TeamIndex; // Team that captured +5 card (0FR)
+  threeSpadesTeam: TeamIndex; // Team that captured -3 card (0DE)
   bidSucceeded: boolean;
 }
 
@@ -177,17 +180,24 @@ export const TARGET_SCORE = 40;
 export const TURN_TIMEOUT_MS = 60_000;
 
 export const SUIT_NAMES_FR: Record<Suit, string> = {
-  S: 'Pique',
-  H: 'Cœur',
-  C: 'Trèfle',
-  D: 'Carreau',
+  FR: 'Rouge',
+  RU: 'Vert',
+  DE: 'Brun',
+  EN: 'Bleu',
 };
 
-export const SUIT_SYMBOLS: Record<Suit, string> = {
-  S: '♠',
-  H: '♥',
-  C: '♣',
-  D: '♦',
+export const LEADER_NAMES_FR: Record<Suit, string> = {
+  FR: 'Maréchal',
+  RU: 'Tsar',
+  DE: 'Chancelier',
+  EN: 'Roi',
+};
+
+export const SUIT_COLORS: Record<Suit, { main: string; dark: string; soft: string }> = {
+  FR: { main: '#b91c1c', dark: '#7f1d1d', soft: '#fef2f2' },
+  RU: { main: '#15803d', dark: '#14532d', soft: '#f0fdf4' },
+  DE: { main: '#7c4a21', dark: '#4a280e', soft: '#fdf6ef' },
+  EN: { main: '#1d4ed8', dark: '#1e3a8a', soft: '#eff6ff' },
 };
 
 export const BOT_LEVEL_LABELS_FR: Record<BotLevel, string> = {
@@ -202,3 +212,10 @@ export const SEAT_LABELS_FR: Record<SeatIndex, string> = {
   2: 'Nord (Équipe A)',
   3: 'Est (Équipe B)',
 };
+
+export function formatCardLabelFr(card: Card): string {
+  if (card.rank === '0') {
+    return `${LEADER_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
+  }
+  return `${card.rank} ${SUIT_NAMES_FR[card.suit]}`;
+}

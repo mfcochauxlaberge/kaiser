@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { LogIn, UserPlus, Sparkles, ShieldCheck } from 'lucide-react';
 import type { UserProfile } from '../../shared/types';
 import { apiLogin, apiRegister } from '../api';
+import { SuitEmblem } from '../components/SuitEmblem';
 
 interface AuthPageProps {
   pendingGameCode?: string | null;
@@ -38,13 +39,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ pendingGameCode, onAuthentic
         {/* Brand header */}
         <div className="text-center mb-7">
           <div className="inline-flex items-center justify-center gap-2 rounded-full bg-white border border-stone-200 px-4 py-1.5 shadow-xs mb-4">
-            <span className="text-rose-500 text-lg">♥</span>
-            <span className="text-stone-800 text-lg">♠</span>
+            <SuitEmblem suit="FR" className="w-4 h-4" />
+            <SuitEmblem suit="RU" className="w-4 h-4" />
             <span className="text-amber-700 text-xs font-bold tracking-wider uppercase">
               Entre amis
             </span>
-            <span className="text-rose-500 text-lg">♦</span>
-            <span className="text-stone-800 text-lg">♣</span>
+            <SuitEmblem suit="DE" className="w-4 h-4" />
+            <SuitEmblem suit="EN" className="w-4 h-4" />
           </div>
           <h1 className="font-display text-4xl sm:text-5xl font-extrabold text-stone-900 tracking-tight">
             <span className="text-teal-700">Kaiser</span>

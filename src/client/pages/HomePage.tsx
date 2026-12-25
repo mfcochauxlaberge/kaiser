@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { GameListItem, UserProfile } from '../../shared/types';
 import { apiCreateGame, apiFindGameByCode, apiGetGames, apiGetUsers, apiLogout } from '../api';
+import { SuitEmblem } from '../components/SuitEmblem';
 
 interface HomePageProps {
   user: UserProfile;
@@ -108,8 +109,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       <header className="border-b border-stone-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-teal-600 flex items-center justify-center text-white font-black shadow-sm">
-              ♠♥
+            <div className="w-10 h-10 rounded-2xl bg-[#fdf8ec] border border-[#c7b89c] flex items-center justify-center shadow-xs">
+              <SuitEmblem suit="FR" className="w-6 h-6" />
             </div>
             <div>
               <h1 className="font-display text-xl font-bold text-stone-900 leading-none">
@@ -245,8 +246,12 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
 
             <div className="mt-4 pt-4 border-t border-stone-200 text-xs font-medium text-stone-500 flex items-center justify-between">
-              <span className="text-rose-600 font-semibold">5♥ (+5 pts)</span>
-              <span className="text-indigo-700 font-semibold">3♠ (-3 pts)</span>
+              <span className="text-[#b91c1c] font-semibold inline-flex items-center gap-1">
+                <SuitEmblem suit="FR" className="w-3.5 h-3.5" /> Maréchal (+5 pts)
+              </span>
+              <span className="text-[#7c4a21] font-semibold inline-flex items-center gap-1">
+                <SuitEmblem suit="DE" className="w-3.5 h-3.5" /> Chancelier (-3 pts)
+              </span>
             </div>
           </div>
         </div>
