@@ -1,0 +1,101 @@
+import type { GameListItem, UserProfile } from '../shared/types';
+
+const TOKEN_KEY = 'kaiser_auth_token';
+
+export function getStoredToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Content-Type') && init?.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  const res = await fetch(path, { ...init, headers, credentials: 'same-origin' });
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    throw new Error(typeof data.error === 'string' ? data.error : `Erreur HTTP ${res.status}`);
+  }
+  return data as T;
+}
+
+export async function apiMe(): Promise<{ user: UserProfile | null }> {
+  return apiFetch('/api/auth/me');
+}
+
+export async function apiLogin(
+  username: string,
+  password: string
+): Promise<{ user: UserProfile; token: string }> {
+  const res = await apiFetch<{ user: UserProfile; token: string }>('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  setStoredToken(res.token);
+  return res;
+}
+
+export async function apiRegister(
+  username: string,
+  password: string
+): Promise<{ user: UserProfile; token: string }> {
+  const res = await apiFetch<{ user: UserProfile; token: string }>('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  setStoredToken(res.token);
+  return res;
+}
+
+export async function apiLogout(): Promise<void> {
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+  } finally {
+    setStoredToken(null);
+  }
+}
+
+export async function apiGetUsers(): Promise<{ users: UserProfile[] }> {
+  return apiFetch('/api/users');
+}
+
+export async function apiCreateGame(): Promise<{ id: string; code: string }> {
+  return apiFetch('/api/games', { method: 'POST' });
+}
+
+export async function apiGetGames(
+  status?: 'active' | 'finished'
+): Promise<{ games: GameListItem[] }> {
+  const q = status ? `?status=${status}` : '';
+  return apiFetch(`/api/games${q}`);
+}
+
+export async function apiFindGameByCode(
+  code: string
+): Promise<{ game: { id: string; code: string; status: string } }> {
+  return apiFetch(`/api/games/by-code/${encodeURIComponent(code.trim().toUpperCase())}`);
+}
+
+export function buildWsUrl(code: string): string {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const token = getStoredToken();
+  const q = token ? `?token=${encodeURIComponent(token)}` : '';
+  return `${proto}//${window.location.host}/api/games/${encodeURIComponent(code.toUpperCase())}/ws${q}`;
+}

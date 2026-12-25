@@ -1,0 +1,1010 @@
+import { DurableObject } from 'cloudflare:workers';
+import {
+  BOT_LEVEL_LABELS_FR,
+  type BidEntry,
+  type BotLevel,
+  type Card,
+  type ClientMessage,
+  type CompletedTrick,
+  type GameStatus,
+  type PublicGameState,
+  type RoundPhase,
+  type RoundSummary,
+  type SeatIndex,
+  type SeatInfo,
+  type ServerMessage,
+  type SpectatorInfo,
+  type Suit,
+  SUIT_NAMES_FR,
+  SUIT_SYMBOLS,
+  TARGET_SCORE,
+  TURN_TIMEOUT_MS,
+  type TeamIndex,
+  type TrickCard,
+} from '../shared/types';
+import { chooseBotBid, chooseBotCard } from './bot';
+import type { Env } from './env';
+import {
+  computeRoundSummary,
+  dealHands,
+  evaluateTrickWinner,
+  formatBidText,
+  getLegalCardIds,
+  isBidLegal,
+  nextSeat,
+  seatToTeam,
+} from './kaiser';
+
+interface SocketMeta {
+  userId: string;
+  username: string;
+}
+
+interface InternalRoomState {
+  initialized: boolean;
+  gameId: string;
+  code: string;
+  status: GameStatus;
+  hostUserId: string;
+  hostUsername: string;
+  seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
+  roundNumber: number;
+  phase: RoundPhase | null;
+  dealerSeat: SeatIndex;
+  turnSeat: SeatIndex | null;
+  turnDeadline: number | null;
+  hands: [Card[], Card[], Card[], Card[]];
+  bids: BidEntry[];
+  highestBid: {
+    seat: SeatIndex;
+    amount: number;
+    noTrump: boolean;
+  } | null;
+  trumpSuit: Suit | null;
+  noTrump: boolean;
+  currentTrick: TrickCard[];
+  lastTrick: {
+    cards: TrickCard[];
+    winnerSeat: SeatIndex;
+  } | null;
+  tricksHistory: CompletedTrick[];
+  playedCards: Card[];
+  trickNumber: number;
+  tricksWon: [number, number];
+  capturedFiveHeartsTeam: TeamIndex | null;
+  capturedThreeSpadesTeam: TeamIndex | null;
+  scores: [number, number];
+  roundsHistory: RoundSummary[];
+  winningTeam: TeamIndex | null;
+  lastActionText: string | null;
+  pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'round_end' | null;
+  pendingAlarmAt: number | null;
+  userBidStats: Record<string, { bidsWon: number; bidsMade: number }>;
+}
+
+const BOT_NAMES: Record<BotLevel, string[]> = {
+  bad: ['Bot Gaston', 'Bot Ti-Jos', 'Bot Ginette', 'Bot Fernand'],
+  good: ['Bot Céline', 'Bot Robert', 'Bot Lise', 'Bot Marcel'],
+  very_good: ['Bot Maurice', 'Bot Diane', 'Bot Normand', 'Bot Claire'],
+};
+
+function createEmptySeats(): [SeatInfo, SeatInfo, SeatInfo, SeatInfo] {
+  return [0, 1, 2, 3].map((i) => ({
+    seat: i as SeatIndex,
+    team: seatToTeam(i as SeatIndex),
+    occupied: false,
+    userId: null,
+    username: null,
+    isBot: false,
+    botLevel: null,
+    connected: false,
+  })) as [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
+}
+
+export class GameRoom extends DurableObject<Env> {
+  private room: InternalRoomState | null = null;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+  }
+
+  private async loadRoom(): Promise<InternalRoomState | null> {
+    if (this.room) return this.room;
+    const stored = await this.ctx.storage.get<InternalRoomState>('room');
+    if (stored) {
+      // Backwards-compatible default for rooms created before tricksHistory existed
+      if (!Array.isArray(stored.tricksHistory)) {
+        stored.tricksHistory = [];
+      }
+      this.room = stored;
+    }
+    return this.room;
+  }
+
+  private async saveRoom(): Promise<void> {
+    if (!this.room) return;
+    await this.ctx.storage.put('room', this.room);
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/init' && request.method === 'POST') {
+      const body = (await request.json()) as {
+        gameId: string;
+        code: string;
+        hostUserId: string;
+        hostUsername: string;
+      };
+      const seats = createEmptySeats();
+      seats[0] = {
+        seat: 0,
+        team: 0,
+        occupied: true,
+        userId: body.hostUserId,
+        username: body.hostUsername,
+        isBot: false,
+        botLevel: null,
+        connected: false,
+      };
+      this.room = {
+        initialized: true,
+        gameId: body.gameId,
+        code: body.code,
+        status: 'waiting',
+        hostUserId: body.hostUserId,
+        hostUsername: body.hostUsername,
+        seats,
+        roundNumber: 0,
+        phase: null,
+        dealerSeat: 0,
+        turnSeat: null,
+        turnDeadline: null,
+        hands: [[], [], [], []],
+        bids: [],
+        highestBid: null,
+        trumpSuit: null,
+        noTrump: false,
+        currentTrick: [],
+        lastTrick: null,
+        tricksHistory: [],
+        playedCards: [],
+        trickNumber: 0,
+        tricksWon: [0, 0],
+        capturedFiveHeartsTeam: null,
+        capturedThreeSpadesTeam: null,
+        scores: [0, 0],
+        roundsHistory: [],
+        winningTeam: null,
+        lastActionText: `${body.hostUsername} a créé la partie.`,
+        pendingAlarmKind: null,
+        pendingAlarmAt: null,
+        userBidStats: {},
+      };
+      await this.saveRoom();
+      await this.syncPlayersToD1();
+      return Response.json({ ok: true });
+    }
+
+    if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+      const room = await this.loadRoom();
+      if (!room || !room.initialized) {
+        return new Response('Partie introuvable', { status: 404 });
+      }
+      const userId = request.headers.get('X-User-Id');
+      const username = request.headers.get('X-Username');
+      if (!userId || !username) {
+        return new Response('Authentification requise', { status: 401 });
+      }
+
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+
+      this.ctx.acceptWebSocket(server);
+      const meta: SocketMeta = { userId, username };
+      server.serializeAttachment(meta);
+
+      this.refreshConnectionFlags();
+      await this.saveRoom();
+      this.broadcastState();
+
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    return new Response('Not found', { status: 404 });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const room = await this.loadRoom();
+    if (!room) return;
+    const meta = ws.deserializeAttachment() as SocketMeta | null;
+    if (!meta) return;
+
+    let msg: ClientMessage;
+    try {
+      const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
+      msg = JSON.parse(raw) as ClientMessage;
+    } catch {
+      this.sendError(ws, 'Message invalide.');
+      return;
+    }
+
+    if (msg.type === 'ping') {
+      const pong: ServerMessage = { type: 'pong', serverNow: Date.now() };
+      ws.send(JSON.stringify(pong));
+      return;
+    }
+
+    try {
+      await this.handleClientMessage(ws, meta, msg);
+    } catch (err) {
+      const text = err instanceof Error ? err.message : 'Erreur interne.';
+      this.sendError(ws, text);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket): Promise<void> {
+    const room = await this.loadRoom();
+    if (!room) return;
+    try {
+      ws.close();
+    } catch {
+      // ignore
+    }
+    this.refreshConnectionFlags();
+    await this.saveRoom();
+    this.broadcastState();
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    await this.webSocketClose(ws);
+  }
+
+  async alarm(): Promise<void> {
+    const room = await this.loadRoom();
+    if (!room || room.status !== 'playing') return;
+
+    const kind = room.pendingAlarmKind;
+    room.pendingAlarmKind = null;
+    room.pendingAlarmAt = null;
+
+    if (kind === 'trick_end') {
+      await this.finishTrickPause();
+      return;
+    }
+
+    if (kind === 'round_end') {
+      await this.startNextRound();
+      return;
+    }
+
+    if (kind === 'bot_turn' || kind === 'human_timeout') {
+      const seat = room.turnSeat;
+      if (seat === null) return;
+      const seatInfo = room.seats[seat];
+      const isTimeout = kind === 'human_timeout';
+      const botLevel: BotLevel = seatInfo.isBot && seatInfo.botLevel ? seatInfo.botLevel : 'good';
+
+      if (room.phase === 'bidding') {
+        const decision = chooseBotBid({
+          level: botLevel,
+          seat,
+          dealerSeat: room.dealerSeat,
+          bidsCount: room.bids.length,
+          hand: room.hands[seat],
+          highestBid: room.highestBid,
+        });
+        await this.applyBid(seat, decision.pass, decision.amount, false, isTimeout);
+      } else if (room.phase === 'playing') {
+        const card = chooseBotCard(botLevel, {
+          seat,
+          hand: room.hands[seat],
+          trumpSuit: room.trumpSuit,
+          noTrump: room.noTrump,
+          trickNumber: room.trickNumber,
+          currentTrick: room.currentTrick,
+          playedCards: room.playedCards,
+          bidderSeat: room.highestBid ? room.highestBid.seat : room.dealerSeat,
+        });
+        await this.applyPlayCard(seat, card.id, isTimeout);
+      }
+    }
+  }
+
+  private async handleClientMessage(
+    ws: WebSocket,
+    meta: SocketMeta,
+    msg: ClientMessage
+  ): Promise<void> {
+    const room = this.room!;
+
+    if (room.status === 'waiting') {
+      if (msg.type === 'choose_seat') {
+        if (![0, 1, 2, 3].includes(msg.seat)) {
+          this.sendError(ws, 'Siège invalide.');
+          return;
+        }
+        const target = room.seats[msg.seat];
+        if (target.occupied && target.userId !== meta.userId) {
+          this.sendError(ws, 'Ce siège est déjà occupé.');
+          return;
+        }
+        for (const s of room.seats) {
+          if (s.userId === meta.userId) {
+            s.occupied = false;
+            s.userId = null;
+            s.username = null;
+            s.isBot = false;
+            s.botLevel = null;
+            s.connected = false;
+          }
+        }
+        room.seats[msg.seat] = {
+          seat: msg.seat,
+          team: seatToTeam(msg.seat),
+          occupied: true,
+          userId: meta.userId,
+          username: meta.username,
+          isBot: false,
+          botLevel: null,
+          connected: true,
+        };
+        room.lastActionText = `${meta.username} s'est assis au siège ${msg.seat + 1}.`;
+        await this.saveRoom();
+        await this.syncPlayersToD1();
+        this.broadcastState();
+        return;
+      }
+
+      if (msg.type === 'leave_seat') {
+        for (const s of room.seats) {
+          if (s.userId === meta.userId) {
+            s.occupied = false;
+            s.userId = null;
+            s.username = null;
+            s.isBot = false;
+            s.botLevel = null;
+            s.connected = false;
+            room.lastActionText = `${meta.username} a quitté son siège.`;
+          }
+        }
+        await this.saveRoom();
+        await this.syncPlayersToD1();
+        this.broadcastState();
+        return;
+      }
+
+      if (msg.type === 'add_bot') {
+        if (![0, 1, 2, 3].includes(msg.seat)) {
+          this.sendError(ws, 'Siège invalide.');
+          return;
+        }
+        if (!['bad', 'good', 'very_good'].includes(msg.level)) {
+          this.sendError(ws, 'Niveau de bot invalide.');
+          return;
+        }
+        const target = room.seats[msg.seat];
+        if (target.occupied && !target.isBot) {
+          this.sendError(ws, 'Un joueur humain occupe déjà ce siège.');
+          return;
+        }
+        const usedNames = new Set(room.seats.map((s) => s.username).filter(Boolean));
+        const pool = BOT_NAMES[msg.level];
+        const botName =
+          pool.find((n) => !usedNames.has(n)) ??
+          `Bot ${msg.seat + 1} (${BOT_LEVEL_LABELS_FR[msg.level]})`;
+        room.seats[msg.seat] = {
+          seat: msg.seat,
+          team: seatToTeam(msg.seat),
+          occupied: true,
+          userId: null,
+          username: botName,
+          isBot: true,
+          botLevel: msg.level,
+          connected: true,
+        };
+        room.lastActionText = `${botName} (${BOT_LEVEL_LABELS_FR[msg.level]}) ajouté au siège ${msg.seat + 1}.`;
+        await this.saveRoom();
+        await this.syncPlayersToD1();
+        this.broadcastState();
+        return;
+      }
+
+      if (msg.type === 'remove_bot') {
+        if (![0, 1, 2, 3].includes(msg.seat)) {
+          this.sendError(ws, 'Siège invalide.');
+          return;
+        }
+        const target = room.seats[msg.seat];
+        if (!target.isBot) {
+          this.sendError(ws, 'Ce siège ne contient pas de bot.');
+          return;
+        }
+        const oldName = target.username;
+        room.seats[msg.seat] = {
+          seat: msg.seat,
+          team: seatToTeam(msg.seat),
+          occupied: false,
+          userId: null,
+          username: null,
+          isBot: false,
+          botLevel: null,
+          connected: false,
+        };
+        room.lastActionText = `${oldName} retiré du salon.`;
+        await this.saveRoom();
+        await this.syncPlayersToD1();
+        this.broadcastState();
+        return;
+      }
+
+      if (msg.type === 'start_game') {
+        const allOccupied = room.seats.every((s) => s.occupied);
+        if (!allOccupied) {
+          this.sendError(ws, 'Les 4 sièges doivent être occupés pour démarrer la partie.');
+          return;
+        }
+        const isHostOrSeated =
+          meta.userId === room.hostUserId || room.seats.some((s) => s.userId === meta.userId);
+        if (!isHostOrSeated) {
+          this.sendError(ws, 'Seul un joueur assis ou l’hôte peut démarrer la partie.');
+          return;
+        }
+        await this.startGame();
+        return;
+      }
+
+      this.sendError(ws, 'La partie n’a pas encore commencé.');
+      return;
+    }
+
+    const mySeatInfo = room.seats.find((s) => !s.isBot && s.userId === meta.userId);
+    if (!mySeatInfo) {
+      this.sendError(ws, 'Vous êtes spectateur — vous ne pouvez pas jouer dans cette partie.');
+      return;
+    }
+
+    if (room.status !== 'playing') {
+      this.sendError(ws, 'La partie est terminée.');
+      return;
+    }
+
+    const mySeat = mySeatInfo.seat;
+    if (room.turnSeat !== mySeat) {
+      this.sendError(ws, 'Ce n’est pas votre tour.');
+      return;
+    }
+
+    if (msg.type === 'bid') {
+      if (room.phase !== 'bidding') {
+        this.sendError(ws, 'Ce n’est pas la phase des enchères.');
+        return;
+      }
+      const check = isBidLegal({
+        seat: mySeat,
+        dealerSeat: room.dealerSeat,
+        bidsCount: room.bids.length,
+        highestBid: room.highestBid,
+        pass: msg.pass,
+        amount: msg.amount,
+        noTrump: false,
+      });
+      if (!check.ok) {
+        this.sendError(ws, check.error ?? 'Mise invalide.');
+        return;
+      }
+      await this.applyBid(mySeat, msg.pass, msg.amount, false, false);
+      return;
+    }
+
+    if (msg.type === 'play_card') {
+      if (room.phase !== 'playing') {
+        this.sendError(ws, 'Ce n’est pas le moment de jouer une carte.');
+        return;
+      }
+      const legalIds = getLegalCardIds(room.hands[mySeat], room.currentTrick);
+      if (!legalIds.includes(msg.cardId)) {
+        this.sendError(ws, 'Carte interdite ! Vous devez fournir la couleur demandée.');
+        return;
+      }
+      await this.applyPlayCard(mySeat, msg.cardId, false);
+      return;
+    }
+  }
+
+  private async startGame(): Promise<void> {
+    const room = this.room!;
+    room.status = 'playing';
+    room.scores = [0, 0];
+    room.roundsHistory = [];
+    room.tricksHistory = [];
+    room.winningTeam = null;
+    room.roundNumber = 0;
+    room.dealerSeat = 3; // Round 1 dealer rotates to seat 0
+
+    const now = Date.now();
+    await this.env.DB.prepare("UPDATE games SET status = 'playing', started_at = ? WHERE id = ?")
+      .bind(now, room.gameId)
+      .run();
+    await this.syncPlayersToD1();
+
+    await this.startNextRound();
+  }
+
+  private async startNextRound(): Promise<void> {
+    const room = this.room!;
+    room.roundNumber += 1;
+    room.dealerSeat = nextSeat(room.dealerSeat);
+    room.hands = dealHands();
+    room.bids = [];
+    room.highestBid = null;
+    room.trumpSuit = null;
+    room.noTrump = false;
+    room.currentTrick = [];
+    room.lastTrick = null;
+    room.playedCards = [];
+    room.trickNumber = 1;
+    room.tricksWon = [0, 0];
+    room.capturedFiveHeartsTeam = null;
+    room.capturedThreeSpadesTeam = null;
+    room.phase = 'bidding';
+    room.turnSeat = nextSeat(room.dealerSeat);
+    room.lastActionText = `Ronde ${room.roundNumber} — Enchères ouvertes !`;
+
+    await this.scheduleTurnAlarm();
+    await this.saveRoom();
+    this.broadcastState();
+  }
+
+  private async applyBid(
+    seat: SeatIndex,
+    pass: boolean,
+    amount?: number,
+    noTrump = false,
+    autoPlayed = false
+  ): Promise<void> {
+    const room = this.room!;
+    const playerName = room.seats[seat].username ?? `Siège ${seat + 1}`;
+    const entry: BidEntry = {
+      seat,
+      pass,
+      amount: pass ? 0 : (amount ?? 1),
+      noTrump: pass ? false : Boolean(noTrump),
+    };
+    room.bids.push(entry);
+
+    if (!pass) {
+      room.highestBid = {
+        seat,
+        amount: entry.amount,
+        noTrump: entry.noTrump,
+      };
+    }
+
+    const prefix = autoPlayed ? '⏱️ Auto — ' : '';
+    room.lastActionText = `${prefix}${playerName} : ${formatBidText(entry)}`;
+
+    if (room.bids.length < 4) {
+      room.turnSeat = nextSeat(seat);
+      await this.scheduleTurnAlarm();
+      await this.saveRoom();
+      this.broadcastState();
+      return;
+    }
+
+    // All 4 players have bid -> highest bidder immediately starts playing!
+    // Trump is defined by the first card played.
+    const winner = room.highestBid ?? { seat: nextSeat(room.dealerSeat), amount: 1, noTrump: false };
+    room.highestBid = { seat: winner.seat, amount: winner.amount, noTrump: false };
+    const winnerName = room.seats[winner.seat].username ?? `Siège ${winner.seat + 1}`;
+
+    room.noTrump = false;
+    room.trumpSuit = null;
+    room.phase = 'playing';
+    room.turnSeat = winner.seat;
+    room.lastActionText = `${winnerName} remporte la mise à ${winner.amount} — sa 1re carte définit l'atout !`;
+
+    await this.scheduleTurnAlarm();
+    await this.saveRoom();
+    this.broadcastState();
+  }
+
+  private async applyPlayCard(
+    seat: SeatIndex,
+    cardId: string,
+    autoPlayed = false
+  ): Promise<void> {
+    const room = this.room!;
+    const hand = room.hands[seat];
+    const idx = hand.findIndex((c) => c.id === cardId);
+    if (idx === -1) return;
+
+    const [card] = hand.splice(idx, 1);
+
+    // First card played in trick #1 defines trump suit (unless No Trump)
+    let definedTrump = false;
+    if (room.trickNumber === 1 && room.currentTrick.length === 0 && !room.noTrump && room.trumpSuit === null) {
+      room.trumpSuit = card.suit;
+      definedTrump = true;
+    }
+
+    room.currentTrick.push({ seat, card });
+    room.playedCards.push(card);
+
+    const playerName = room.seats[seat].username ?? `Siège ${seat + 1}`;
+    const prefix = autoPlayed ? '⏱️ Auto — ' : '';
+    if (definedTrump) {
+      room.lastActionText = `${prefix}${playerName} joue ${card.rank}${SUIT_SYMBOLS[card.suit]} — L'atout est ${SUIT_NAMES_FR[card.suit]} (${SUIT_SYMBOLS[card.suit]}) !`;
+    } else {
+      room.lastActionText = `${prefix}${playerName} joue ${card.rank}${SUIT_SYMBOLS[card.suit]}`;
+    }
+
+    if (room.currentTrick.length < 4) {
+      room.turnSeat = nextSeat(seat);
+      await this.scheduleTurnAlarm();
+      await this.saveRoom();
+      this.broadcastState();
+      return;
+    }
+
+    // Trick complete!
+    const winnerSeat = evaluateTrickWinner(room.currentTrick, room.trumpSuit);
+    const winnerTeam = seatToTeam(winnerSeat);
+    const winnerName = room.seats[winnerSeat].username ?? `Siège ${winnerSeat + 1}`;
+
+    room.tricksWon[winnerTeam] += 1;
+    if (room.currentTrick.some((t) => t.card.id === '5H')) {
+      room.capturedFiveHeartsTeam = winnerTeam;
+    }
+    if (room.currentTrick.some((t) => t.card.id === '3S')) {
+      room.capturedThreeSpadesTeam = winnerTeam;
+    }
+
+    room.lastTrick = {
+      cards: [...room.currentTrick],
+      winnerSeat,
+    };
+
+    room.tricksHistory.push({
+      roundNumber: room.roundNumber,
+      trickNumber: room.trickNumber,
+      cards: [...room.currentTrick],
+      winnerSeat,
+      winnerName,
+      winnerTeam,
+    });
+
+    room.phase = 'trick_end';
+    room.turnSeat = null;
+    room.turnDeadline = null;
+    room.lastActionText = `${winnerName} remporte la levée #${room.trickNumber} !`;
+
+    const pauseAt = Date.now() + 1600;
+    room.pendingAlarmKind = 'trick_end';
+    room.pendingAlarmAt = pauseAt;
+    await this.ctx.storage.setAlarm(pauseAt);
+    await this.saveRoom();
+    this.broadcastState();
+  }
+
+  private async finishTrickPause(): Promise<void> {
+    const room = this.room!;
+    const winnerSeat = room.lastTrick?.winnerSeat ?? 0;
+    room.currentTrick = [];
+
+    if (room.trickNumber < 8) {
+      room.trickNumber += 1;
+      room.phase = 'playing';
+      room.turnSeat = winnerSeat;
+      await this.scheduleTurnAlarm();
+      await this.saveRoom();
+      this.broadcastState();
+      return;
+    }
+
+    // Round finished!
+    const highest = room.highestBid ?? { seat: room.dealerSeat, amount: 1, noTrump: false };
+    const { summary, newScores, winningTeam } = computeRoundSummary({
+      roundNumber: room.roundNumber,
+      dealerSeat: room.dealerSeat,
+      bidderSeat: highest.seat,
+      bidAmount: highest.amount,
+      bidNoTrump: highest.noTrump,
+      trumpSuit: room.trumpSuit,
+      tricksWon: room.tricksWon,
+      fiveHeartsTeam: room.capturedFiveHeartsTeam ?? 0,
+      threeSpadesTeam: room.capturedThreeSpadesTeam ?? 0,
+      previousScores: room.scores,
+    });
+
+    room.scores = newScores;
+    room.roundsHistory.push(summary);
+
+    const bidderInfo = room.seats[highest.seat];
+    if (!bidderInfo.isBot && bidderInfo.userId) {
+      const cur = room.userBidStats[bidderInfo.userId] ?? { bidsWon: 0, bidsMade: 0 };
+      cur.bidsWon += 1;
+      if (summary.bidSucceeded) cur.bidsMade += 1;
+      room.userBidStats[bidderInfo.userId] = cur;
+    }
+
+    await this.persistRoundToD1(summary);
+
+    if (winningTeam !== null) {
+      room.winningTeam = winningTeam;
+      room.status = 'finished';
+      room.phase = 'game_over';
+      room.turnSeat = null;
+      room.turnDeadline = null;
+      room.pendingAlarmKind = null;
+      room.pendingAlarmAt = null;
+      room.lastActionText = `Partie terminée ! L'Équipe ${winningTeam === 0 ? 'A (Nord/Sud)' : 'B (Est/Ouest)'} gagne ${newScores[0]} à ${newScores[1]} !`;
+
+      await this.persistGameFinishToD1(winningTeam);
+      await this.saveRoom();
+      this.broadcastState();
+      return;
+    }
+
+    room.phase = 'round_end';
+    room.turnSeat = null;
+    room.turnDeadline = null;
+    room.lastActionText = summary.bidSucceeded
+      ? `Contrat réussi ! Pointage : Éq. A ${newScores[0]} — Éq. B ${newScores[1]}`
+      : `Contrat chuté ! Pointage : Éq. A ${newScores[0]} — Éq. B ${newScores[1]}`;
+
+    const nextRoundAt = Date.now() + 3400;
+    room.pendingAlarmKind = 'round_end';
+    room.pendingAlarmAt = nextRoundAt;
+    await this.ctx.storage.setAlarm(nextRoundAt);
+    await this.saveRoom();
+    this.broadcastState();
+  }
+
+  private async scheduleTurnAlarm(): Promise<void> {
+    const room = this.room!;
+    if (room.turnSeat === null) return;
+    const seatInfo = room.seats[room.turnSeat];
+    const now = Date.now();
+
+    if (seatInfo.isBot) {
+      const delay = 850;
+      room.turnDeadline = now + TURN_TIMEOUT_MS;
+      room.pendingAlarmKind = 'bot_turn';
+      room.pendingAlarmAt = now + delay;
+      await this.ctx.storage.setAlarm(now + delay);
+    } else {
+      const deadline = now + TURN_TIMEOUT_MS;
+      room.turnDeadline = deadline;
+      room.pendingAlarmKind = 'human_timeout';
+      room.pendingAlarmAt = deadline;
+      await this.ctx.storage.setAlarm(deadline);
+    }
+  }
+
+  private refreshConnectionFlags(): void {
+    const room = this.room;
+    if (!room) return;
+    const connectedUserIds = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const meta = ws.deserializeAttachment() as SocketMeta | null;
+      if (meta) connectedUserIds.add(meta.userId);
+    }
+    for (const s of room.seats) {
+      if (s.isBot) {
+        s.connected = true;
+      } else if (s.userId) {
+        s.connected = connectedUserIds.has(s.userId);
+      } else {
+        s.connected = false;
+      }
+    }
+  }
+
+  private getSpectators(): SpectatorInfo[] {
+    const room = this.room;
+    if (!room) return [];
+    const seatedUserIds = new Set(
+      room.seats.filter((s) => !s.isBot && s.userId).map((s) => s.userId!)
+    );
+    const map = new Map<string, SpectatorInfo>();
+    for (const ws of this.ctx.getWebSockets()) {
+      const meta = ws.deserializeAttachment() as SocketMeta | null;
+      if (meta && !seatedUserIds.has(meta.userId)) {
+        map.set(meta.userId, { userId: meta.userId, username: meta.username });
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  private buildPublicStateForUser(userId: string): PublicGameState {
+    const room = this.room!;
+    const mySeatObj = room.seats.find((s) => !s.isBot && s.userId === userId) ?? null;
+    const mySeat = mySeatObj ? mySeatObj.seat : null;
+    const isSpectator = mySeat === null;
+    const myHand = mySeat !== null ? room.hands[mySeat] : [];
+
+    let legalCardIds: string[] = [];
+    if (
+      mySeat !== null &&
+      room.status === 'playing' &&
+      room.phase === 'playing' &&
+      room.turnSeat === mySeat
+    ) {
+      legalCardIds = getLegalCardIds(myHand, room.currentTrick);
+    }
+
+    return {
+      gameId: room.gameId,
+      code: room.code,
+      status: room.status,
+      hostUserId: room.hostUserId,
+      targetScore: TARGET_SCORE,
+      seats: room.seats,
+      spectators: this.getSpectators(),
+      roundNumber: room.roundNumber,
+      phase: room.phase,
+      dealerSeat: room.dealerSeat,
+      turnSeat: room.turnSeat,
+      turnDeadline: room.turnDeadline,
+      serverNow: Date.now(),
+      bids: room.bids,
+      highestBid: room.highestBid,
+      trumpSuit: room.trumpSuit,
+      noTrump: room.noTrump,
+      currentTrick: room.currentTrick,
+      lastTrick: room.lastTrick,
+      tricksHistory: room.tricksHistory ?? [],
+      leadSuit: room.currentTrick.length > 0 ? room.currentTrick[0].card.suit : null,
+      trickNumber: room.trickNumber,
+      tricksWon: room.tricksWon,
+      capturedFiveHeartsTeam: room.capturedFiveHeartsTeam,
+      capturedThreeSpadesTeam: room.capturedThreeSpadesTeam,
+      scores: room.scores,
+      roundsHistory: room.roundsHistory,
+      winningTeam: room.winningTeam,
+      mySeat,
+      isSpectator,
+      myHand,
+      legalCardIds,
+      handCounts: [
+        room.hands[0].length,
+        room.hands[1].length,
+        room.hands[2].length,
+        room.hands[3].length,
+      ],
+      lastActionText: room.lastActionText,
+    };
+  }
+
+  private broadcastState(): void {
+    if (!this.room) return;
+    for (const ws of this.ctx.getWebSockets()) {
+      const meta = ws.deserializeAttachment() as SocketMeta | null;
+      if (!meta) continue;
+      const payload: ServerMessage = {
+        type: 'state',
+        state: this.buildPublicStateForUser(meta.userId),
+      };
+      try {
+        ws.send(JSON.stringify(payload));
+      } catch {
+        // socket closed
+      }
+    }
+  }
+
+  private sendError(ws: WebSocket, message: string): void {
+    const payload: ServerMessage = { type: 'error', message };
+    try {
+      ws.send(JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }
+
+  private async syncPlayersToD1(): Promise<void> {
+    const room = this.room;
+    if (!room) return;
+    const stmts: D1PreparedStatement[] = [
+      this.env.DB.prepare('DELETE FROM game_players WHERE game_id = ?').bind(room.gameId),
+    ];
+    for (const s of room.seats) {
+      if (s.occupied && s.username) {
+        stmts.push(
+          this.env.DB.prepare(
+            `INSERT INTO game_players (game_id, seat, user_id, username, is_bot, bot_level, team)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          ).bind(
+            room.gameId,
+            s.seat,
+            s.userId,
+            s.username,
+            s.isBot ? 1 : 0,
+            s.botLevel,
+            s.team
+          )
+        );
+      }
+    }
+    await this.env.DB.batch(stmts);
+  }
+
+  private async persistRoundToD1(summary: RoundSummary): Promise<void> {
+    const room = this.room!;
+    const now = Date.now();
+    await this.env.DB.batch([
+      this.env.DB.prepare(
+        `INSERT INTO game_rounds (
+          game_id, round_number, dealer_seat, bidder_seat, bid_amount, bid_no_trump,
+          trump_suit, team0_tricks, team1_tricks, team0_round_pts, team1_round_pts,
+          team0_total, team1_total, five_hearts_team, three_spades_team, bid_succeeded, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        room.gameId,
+        summary.roundNumber,
+        summary.dealerSeat,
+        summary.bidderSeat,
+        summary.bidAmount,
+        summary.bidNoTrump ? 1 : 0,
+        summary.trumpSuit,
+        summary.team0Tricks,
+        summary.team1Tricks,
+        summary.team0RoundPts,
+        summary.team1RoundPts,
+        summary.team0Total,
+        summary.team1Total,
+        summary.fiveHeartsTeam,
+        summary.threeSpadesTeam,
+        summary.bidSucceeded ? 1 : 0,
+        now
+      ),
+      this.env.DB.prepare(
+        `UPDATE games SET team0_score = ?, team1_score = ?, rounds_played = ? WHERE id = ?`
+      ).bind(summary.team0Total, summary.team1Total, summary.roundNumber, room.gameId),
+    ]);
+  }
+
+  private async persistGameFinishToD1(winningTeam: TeamIndex): Promise<void> {
+    const room = this.room!;
+    const now = Date.now();
+    const stmts: D1PreparedStatement[] = [
+      this.env.DB.prepare(
+        `UPDATE games
+         SET status = 'finished', winning_team = ?, team0_score = ?, team1_score = ?,
+             rounds_played = ?, finished_at = ?
+         WHERE id = ?`
+      ).bind(
+        winningTeam,
+        room.scores[0],
+        room.scores[1],
+        room.roundNumber,
+        now,
+        room.gameId
+      ),
+    ];
+
+    for (const s of room.seats) {
+      if (!s.isBot && s.userId) {
+        const won = s.team === winningTeam ? 1 : 0;
+        const lost = won ? 0 : 1;
+        const teamScore = room.scores[s.team];
+        const bidStats = room.userBidStats[s.userId] ?? { bidsWon: 0, bidsMade: 0 };
+        stmts.push(
+          this.env.DB.prepare(
+            `UPDATE users
+             SET games_played = games_played + 1,
+                 games_won = games_won + ?,
+                 games_lost = games_lost + ?,
+                 total_points = total_points + ?,
+                 bids_won = bids_won + ?,
+                 bids_made = bids_made + ?
+             WHERE id = ?`
+          ).bind(won, lost, teamScore, bidStats.bidsWon, bidStats.bidsMade, s.userId)
+        );
+      }
+    }
+
+    await this.env.DB.batch(stmts);
+  }
+}

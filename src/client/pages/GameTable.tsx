@@ -1,0 +1,1074 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  BookOpen,
+  Bot,
+  Check,
+  Clock,
+  Copy,
+  Crown,
+  Eye,
+  History,
+  Link2,
+  ListOrdered,
+  Sparkles,
+  Trophy,
+  X,
+} from 'lucide-react';
+import {
+  BOT_LEVEL_LABELS_FR,
+  type ClientMessage,
+  type CompletedTrick,
+  type PublicGameState,
+  type SeatIndex,
+  SUIT_NAMES_FR,
+  SUIT_SYMBOLS,
+  TARGET_SCORE,
+} from '../../shared/types';
+import { PlayingCard } from '../components/PlayingCard';
+
+interface GameTableProps {
+  state: PublicGameState;
+  onSend: (msg: ClientMessage) => void;
+  onLeavePage: () => void;
+  onOpenRules: () => void;
+}
+
+const BID_AMOUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+
+export const GameTable: React.FC<GameTableProps> = ({
+  state,
+  onSend,
+  onLeavePage,
+  onOpenRules,
+}) => {
+  const [now, setNow] = useState(() => Date.now());
+  const [clockOffset, setClockOffset] = useState(() => state.serverNow - Date.now());
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<'scores' | 'tricks'>('scores');
+  const [mobileDrawerTab, setMobileDrawerTab] = useState<'scores' | 'tricks' | null>(null);
+
+  useEffect(() => {
+    setClockOffset(state.serverNow - Date.now());
+  }, [state.serverNow]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const remainingSeconds = useMemo(() => {
+    if (!state.turnDeadline || state.status !== 'playing') return null;
+    const serverEstNow = now + clockOffset;
+    const ms = Math.max(0, state.turnDeadline - serverEstNow);
+    return Math.ceil(ms / 1000);
+  }, [state.turnDeadline, state.status, now, clockOffset]);
+
+  // Perspective: mySeat at bottom, or seat 0 if spectator
+  const bottomSeat: SeatIndex = state.mySeat ?? 0;
+  const leftSeat = ((bottomSeat + 1) % 4) as SeatIndex;
+  const topSeat = ((bottomSeat + 2) % 4) as SeatIndex;
+  const rightSeat = ((bottomSeat + 3) % 4) as SeatIndex;
+
+  const isMyTurn =
+    state.mySeat !== null && state.turnSeat === state.mySeat && state.status === 'playing';
+  const legalSet = useMemo(() => new Set(state.legalCardIds), [state.legalCardIds]);
+
+  const isFirstCardDefiningTrump =
+    state.phase === 'playing' &&
+    state.trickNumber === 1 &&
+    state.currentTrick.length === 0 &&
+    !state.noTrump &&
+    state.trumpSuit === null;
+
+  const inviteUrl = `${window.location.origin}/partie/${state.code}`;
+
+  const copyCode = async () => {
+    await navigator.clipboard.writeText(state.code).catch(() => {});
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const copyLink = async () => {
+    await navigator.clipboard.writeText(inviteUrl).catch(() => {});
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const canBidOption = (amount: number): boolean => {
+    if (state.mySeat === null) return false;
+    if (!state.highestBid) return true;
+    const isDealer = state.mySeat === state.dealerSeat;
+    return isDealer ? amount >= state.highestBid.amount : amount > state.highestBid.amount;
+  };
+
+  const isFirstBidder = state.bids.length === 0;
+  const canPass =
+    state.mySeat !== null &&
+    !isFirstBidder &&
+    !(state.mySeat === state.dealerSeat && state.highestBid === null);
+
+  const getTrickCardForSeat = (seatIdx: SeatIndex) => {
+    const found = state.currentTrick.find((t) => t.seat === seatIdx);
+    return found?.card ?? null;
+  };
+
+  const trickWinnerDuringPause =
+    state.phase === 'trick_end' && state.lastTrick ? state.lastTrick.winnerSeat : null;
+
+  const latestRound =
+    state.roundsHistory.length > 0 ? state.roundsHistory[state.roundsHistory.length - 1] : null;
+
+  // Group completed tricks by round (newest round first)
+  const tricksByRound = useMemo(() => {
+    const map = new Map<number, CompletedTrick[]>();
+    for (const t of state.tricksHistory ?? []) {
+      const list = map.get(t.roundNumber) ?? [];
+      list.push(t);
+      map.set(t.roundNumber, list);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[0] - a[0]);
+  }, [state.tricksHistory]);
+
+  // Compact horizontal badge for Top & Bottom players
+  const renderHorizontalPlayerBadge = (seatIdx: SeatIndex, compactBottom = false) => {
+    const seat = state.seats[seatIdx];
+    const isActive = state.turnSeat === seatIdx && state.status === 'playing';
+    const isDealer = state.dealerSeat === seatIdx;
+    const isTeamA = seat.team === 0;
+    const seatBid = state.bids.find((b) => b.seat === seatIdx);
+    const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
+
+    const timerUrgent = isActive && remainingSeconds !== null && remainingSeconds <= 10;
+    const timerWarn = isActive && remainingSeconds !== null && remainingSeconds <= 20 && !timerUrgent;
+
+    return (
+      <div
+        className={`inline-flex items-center gap-2 rounded-2xl px-3 ${
+          compactBottom ? 'py-1.5' : 'py-2'
+        } border shadow-sm transition-all max-w-[92%] ${
+          isActive
+            ? timerUrgent
+              ? 'bg-rose-50 border-rose-400 ring-2 ring-rose-300'
+              : 'bg-amber-50 border-amber-400 ring-2 ring-amber-300/80'
+            : 'bg-white/90 border-stone-200/90'
+        }`}
+      >
+        <span
+          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+            isTeamA ? 'bg-teal-600' : 'bg-indigo-600'
+          }`}
+        />
+        {seat.isBot && <Bot className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+        <div className="min-w-0 flex items-center gap-1.5">
+          <span className="text-xs sm:text-sm font-bold text-stone-900 truncate max-w-[120px] sm:max-w-[160px]">
+            {seat.username ?? `Siège ${seatIdx + 1}`}
+          </span>
+          <span className="hidden sm:inline text-[11px] font-medium text-stone-500">
+            ({isTeamA ? 'Éq. A' : 'Éq. B'}
+            {seat.isBot && seat.botLevel ? ` · ${BOT_LEVEL_LABELS_FR[seat.botLevel]}` : ''})
+          </span>
+        </div>
+
+        {isDealer && (
+          <span
+            title="Donneur"
+            className="text-[10px] font-black bg-amber-400 text-stone-950 px-1.5 py-0.5 rounded-full shrink-0"
+          >
+            D
+          </span>
+        )}
+
+        {seatBid && (
+          <span
+            className={`text-[11px] font-bold px-2 py-0.5 rounded-lg shrink-0 ${
+              seatBid.pass
+                ? 'bg-stone-100 text-stone-500'
+                : isBidder
+                  ? 'bg-amber-200/80 text-amber-950'
+                  : 'bg-teal-100 text-teal-800'
+            }`}
+          >
+            {seatBid.pass ? 'Passe' : `Mise ${seatBid.amount}`}
+          </span>
+        )}
+
+        {isActive && remainingSeconds !== null && (
+          <span
+            className={`inline-flex items-center gap-1 font-mono text-xs font-extrabold px-2 py-0.5 rounded-full shrink-0 ${
+              timerUrgent
+                ? 'bg-rose-600 text-white animate-pulse'
+                : timerWarn
+                  ? 'bg-amber-400 text-stone-950'
+                  : 'bg-teal-600 text-white'
+            }`}
+          >
+            <Clock className="w-3 h-3" />
+            {remainingSeconds}s
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  // Rotated 90-degree badge for East/West players — fixed width & absolute anchor so it NEVER moves vertically!
+  const renderRotatedSidePlayerBadge = (seatIdx: SeatIndex, side: 'left' | 'right') => {
+    const seat = state.seats[seatIdx];
+    const isActive = state.turnSeat === seatIdx && state.status === 'playing';
+    const isDealer = state.dealerSeat === seatIdx;
+    const isTeamA = seat.team === 0;
+    const seatBid = state.bids.find((b) => b.seat === seatIdx);
+    const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
+
+    const timerUrgent = isActive && remainingSeconds !== null && remainingSeconds <= 10;
+    const timerWarn = isActive && remainingSeconds !== null && remainingSeconds <= 20 && !timerUrgent;
+
+    return (
+      <div
+        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-10 w-10 sm:w-12 flex items-center justify-center ${
+          side === 'left' ? 'left-0.5 sm:left-2' : 'right-0.5 sm:right-2'
+        }`}
+      >
+        <div
+          className={`pointer-events-auto whitespace-nowrap origin-center ${
+            side === 'left' ? '-rotate-90' : 'rotate-90'
+          }`}
+        >
+          <div
+            className={`w-[212px] sm:w-[232px] h-8 inline-flex items-center justify-between gap-1.5 rounded-2xl px-2.5 border shadow-sm transition-colors ${
+              isActive
+                ? timerUrgent
+                  ? 'bg-rose-50 border-rose-400 ring-2 ring-rose-300'
+                  : 'bg-amber-50 border-amber-400 ring-2 ring-amber-300/80'
+                : 'bg-white/90 border-stone-200/90'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  isTeamA ? 'bg-teal-600' : 'bg-indigo-600'
+                }`}
+              />
+              {seat.isBot && <Bot className="w-3 h-3 text-amber-600 shrink-0" />}
+              <span className="text-xs font-bold text-stone-900 truncate">
+                {seat.username ?? `Siège ${seatIdx + 1}`}
+              </span>
+              <span className="text-[10px] font-semibold text-stone-500 shrink-0">
+                {isTeamA ? 'A' : 'B'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {isDealer && (
+                <span
+                  title="Donneur"
+                  className="text-[9px] font-black bg-amber-400 text-stone-950 px-1.5 py-0.5 rounded-full"
+                >
+                  D
+                </span>
+              )}
+
+              {seatBid && (
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                    seatBid.pass
+                      ? 'bg-stone-100 text-stone-500'
+                      : isBidder
+                        ? 'bg-amber-200/80 text-amber-950'
+                        : 'bg-teal-100 text-teal-800'
+                  }`}
+                >
+                  {seatBid.pass ? 'Passe' : `${seatBid.amount}`}
+                </span>
+              )}
+
+              {isActive && remainingSeconds !== null && (
+                <span
+                  className={`inline-flex items-center gap-0.5 font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${
+                    timerUrgent
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : timerWarn
+                        ? 'bg-amber-400 text-stone-950'
+                        : 'bg-teal-600 text-white'
+                  }`}
+                >
+                  <Clock className="w-2.5 h-2.5" />
+                  {remainingSeconds}s
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderScoresTabContent = () => (
+    <div className="space-y-4">
+      {/* Current round live status */}
+      <div className="rounded-2xl bg-stone-50 border border-stone-200/80 p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-stone-500 font-bold uppercase tracking-wider">
+            Ronde #{state.roundNumber} · Levée {state.trickNumber}/8
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="rounded-xl bg-teal-50 border border-teal-200/80 p-2.5">
+            <div className="text-teal-800 font-bold">Éq. A (N/S)</div>
+            <div className="text-stone-900 font-extrabold text-base mt-0.5">
+              {state.tricksWon[0]} levée{state.tricksWon[0] > 1 ? 's' : ''}
+            </div>
+            <div className="flex gap-1 mt-1">
+              {state.capturedFiveHeartsTeam === 0 && (
+                <span className="text-[10px] font-bold bg-rose-500 text-white px-1.5 py-0.5 rounded">
+                  5♥ +5
+                </span>
+              )}
+              {state.capturedThreeSpadesTeam === 0 && (
+                <span className="text-[10px] font-bold bg-indigo-700 text-amber-200 px-1.5 py-0.5 rounded">
+                  3♠ -3
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="rounded-xl bg-indigo-50 border border-indigo-200/80 p-2.5">
+            <div className="text-indigo-800 font-bold">Éq. B (E/O)</div>
+            <div className="text-stone-900 font-extrabold text-base mt-0.5">
+              {state.tricksWon[1]} levée{state.tricksWon[1] > 1 ? 's' : ''}
+            </div>
+            <div className="flex gap-1 mt-1">
+              {state.capturedFiveHeartsTeam === 1 && (
+                <span className="text-[10px] font-bold bg-rose-500 text-white px-1.5 py-0.5 rounded">
+                  5♥ +5
+                </span>
+              )}
+              {state.capturedThreeSpadesTeam === 1 && (
+                <span className="text-[10px] font-bold bg-indigo-700 text-amber-200 px-1.5 py-0.5 rounded">
+                  3♠ -3
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Round-by-round scores table */}
+      <div>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2 flex items-center gap-1.5">
+          <ListOrdered className="w-3.5 h-3.5 text-teal-600" />
+          Pointages des rondes (Objectif {TARGET_SCORE})
+        </h3>
+        {state.roundsHistory.length === 0 ? (
+          <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-4 text-center text-xs text-stone-400">
+            Les pointages de chaque ronde apparaîtront ici dès la fin de la première ronde.
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-white border border-stone-200 overflow-hidden">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-stone-200 text-stone-500 bg-stone-50">
+                  <th className="py-2 px-2 text-left">#</th>
+                  <th className="py-2 px-2 text-left">Contrat</th>
+                  <th className="py-2 px-2 text-right text-teal-700">Éq. A</th>
+                  <th className="py-2 px-2 text-right text-indigo-700">Éq. B</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {state.roundsHistory.map((r) => (
+                  <tr key={r.roundNumber} className="hover:bg-stone-50">
+                    <td className="py-2 px-2 font-mono text-stone-400">{r.roundNumber}</td>
+                    <td className="py-2 px-2">
+                      <span
+                        className={`font-bold ${
+                          r.bidSucceeded ? 'text-teal-700' : 'text-rose-600'
+                        }`}
+                      >
+                        {r.bidAmount}
+                        {r.trumpSuit ? ` ${SUIT_SYMBOLS[r.trumpSuit]}` : ''}
+                      </span>
+                      <span className="text-[10px] text-stone-400 ml-1">
+                        ({r.bidderTeam === 0 ? 'A' : 'B'})
+                      </span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span
+                        className={
+                          r.team0RoundPts >= 0 ? 'text-teal-700 font-bold' : 'text-rose-600 font-bold'
+                        }
+                      >
+                        {r.team0RoundPts >= 0 ? `+${r.team0RoundPts}` : r.team0RoundPts}
+                      </span>
+                      <span className="text-stone-400 ml-1">({r.team0Total})</span>
+                    </td>
+                    <td className="py-2 px-2 text-right font-mono">
+                      <span
+                        className={
+                          r.team1RoundPts >= 0
+                            ? 'text-indigo-700 font-bold'
+                            : 'text-rose-600 font-bold'
+                        }
+                      >
+                        {r.team1RoundPts >= 0 ? `+${r.team1RoundPts}` : r.team1RoundPts}
+                      </span>
+                      <span className="text-stone-400 ml-1">({r.team1Total})</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Spectators */}
+      {state.spectators.length > 0 && (
+        <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3 text-xs text-stone-500">
+          <div className="flex items-center gap-1.5 font-bold text-stone-700 mb-1">
+            <Eye className="w-3.5 h-3.5 text-amber-600" />
+            Spectateurs ({state.spectators.length})
+          </div>
+          <p className="truncate">{state.spectators.map((s) => s.username).join(', ')}</p>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderTricksHistoryContent = () => (
+    <div className="space-y-4">
+      {tricksByRound.length === 0 ? (
+        <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-6 text-center text-xs text-stone-400">
+          Aucune levée terminée pour le moment. Les 4 cartes jouées et le gagnant de chaque levée
+          s&apos;afficheront ici.
+        </div>
+      ) : (
+        tricksByRound.map(([roundNum, tricks]) => {
+          const roundSummary = state.roundsHistory.find((r) => r.roundNumber === roundNum);
+          const roundWinnerLabel = roundSummary
+            ? roundSummary.team0RoundPts > roundSummary.team1RoundPts
+              ? `Équipe A (+${roundSummary.team0RoundPts} pts)`
+              : roundSummary.team1RoundPts > roundSummary.team0RoundPts
+                ? `Équipe B (+${roundSummary.team1RoundPts} pts)`
+                : `Égalité (${roundSummary.team0RoundPts} pts)`
+            : null;
+
+          return (
+            <div
+              key={roundNum}
+              className="rounded-2xl bg-stone-50 border border-stone-200/90 p-3 space-y-2.5"
+            >
+              {/* Round header + winner of the round (manche) */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-stone-200">
+                <span className="text-xs font-extrabold text-stone-900">
+                  Manche #{roundNum}
+                  {roundSummary && (
+                    <span className="ml-1.5 font-semibold text-stone-500">
+                      (Contrat {roundSummary.bidAmount}
+                      {roundSummary.trumpSuit ? ` ${SUIT_SYMBOLS[roundSummary.trumpSuit]}` : ''})
+                    </span>
+                  )}
+                </span>
+                {roundWinnerLabel ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-bold">
+                    <Crown className="w-3 h-3 text-amber-600" />
+                    Manche : {roundWinnerLabel}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-teal-100 text-teal-800 px-2 py-0.5 text-[10px] font-bold">
+                    En cours
+                  </span>
+                )}
+              </div>
+
+              {/* Tricks in this round (newest first) */}
+              <div className="space-y-2">
+                {[...tricks].reverse().map((trick) => (
+                  <div
+                    key={`${trick.roundNumber}-${trick.trickNumber}`}
+                    className="rounded-xl bg-white border border-stone-200/80 p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2 text-[11px]">
+                      <span className="font-bold text-stone-500">Levée #{trick.trickNumber}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full ${
+                          trick.winnerTeam === 0
+                            ? 'bg-teal-50 text-teal-800'
+                            : 'bg-indigo-50 text-indigo-800'
+                        }`}
+                      >
+                        <Trophy className="w-3 h-3 text-amber-500" />
+                        {trick.winnerName} (Éq. {trick.winnerTeam === 0 ? 'A' : 'B'})
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {trick.cards.map((tc) => {
+                        const player = state.seats[tc.seat];
+                        const isWinner = tc.seat === trick.winnerSeat;
+                        return (
+                          <div
+                            key={`${tc.seat}-${tc.card.id}`}
+                            className={`flex flex-col items-center gap-1 rounded-lg p-1 ${
+                              isWinner ? 'bg-amber-50/90 ring-1 ring-amber-300' : ''
+                            }`}
+                          >
+                            <PlayingCard card={tc.card} size="xs" highlighted={isWinner} />
+                            <span
+                              className={`text-[10px] truncate max-w-full ${
+                                isWinner ? 'font-bold text-stone-900' : 'text-stone-500'
+                              }`}
+                            >
+                              {player.username ?? `J${tc.seat + 1}`}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+
+  const trumpIsRed = state.trumpSuit === 'H' || state.trumpSuit === 'D';
+
+  return (
+    <div className="min-h-screen friendly-bg text-stone-800 flex flex-col">
+      {/* Top HUD Bar */}
+      <header className="border-b border-stone-200/90 bg-white/90 backdrop-blur-md sticky top-0 z-30">
+        <div className="max-w-[1440px] mx-auto px-2.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
+          {/* Left: Back + Invite Code/Link */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={onLeavePage}
+              className="rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-2 text-stone-600 hover:text-stone-900 transition cursor-pointer"
+              title="Retour à l'accueil"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-1 rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-1.5">
+              <span className="font-mono text-xs sm:text-sm font-extrabold text-teal-800 tracking-wider">
+                {state.code}
+              </span>
+              <button
+                type="button"
+                onClick={copyCode}
+                title="Copier le code"
+                className="p-1 rounded hover:bg-stone-200/70 text-stone-500 cursor-pointer"
+              >
+                {copiedCode ? (
+                  <Check className="w-3.5 h-3.5 text-teal-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={copyLink}
+                title="Copier le lien d'invitation"
+                className="flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 px-2 py-1 text-[11px] font-bold text-teal-800 transition cursor-pointer"
+              >
+                {copiedLink ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                <span className="hidden sm:inline">{copiedLink ? 'Copié' : 'Inviter'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Center: Trump & Scoreboard */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+            {/* Atout Pill */}
+            <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-1.5">
+              <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-stone-500 font-bold">
+                Atout :
+              </span>
+              {state.trumpSuit ? (
+                <span
+                  className={`text-xs sm:text-sm font-extrabold flex items-center gap-1 ${
+                    trumpIsRed ? 'text-rose-600' : 'text-stone-900'
+                  }`}
+                >
+                  <span className="text-base leading-none">{SUIT_SYMBOLS[state.trumpSuit]}</span>
+                  {SUIT_NAMES_FR[state.trumpSuit]}
+                </span>
+              ) : state.phase === 'bidding' ? (
+                <span className="text-xs text-stone-500 italic">Enchères...</span>
+              ) : (
+                <span className="text-xs font-bold text-amber-800">1re carte</span>
+              )}
+              {state.highestBid && state.phase !== 'bidding' && (
+                <span className="text-[11px] text-stone-500 border-l border-amber-200 pl-1.5">
+                  Mise <strong className="text-stone-900">{state.highestBid.amount}</strong>
+                </span>
+              )}
+            </div>
+
+            {/* Team Scores */}
+            <div className="flex items-center gap-2 rounded-xl bg-stone-50 border border-stone-200 px-2.5 sm:px-3 py-1.5">
+              <div className="flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-teal-600" />
+                <span className="text-[11px] text-stone-500 font-semibold">A</span>
+                <span className="font-mono text-sm sm:text-base font-extrabold text-teal-700">
+                  {state.scores[0]}
+                </span>
+              </div>
+              <span className="text-stone-400 text-[11px]">/ {TARGET_SCORE} /</span>
+              <div className="flex items-center gap-1">
+                <span className="font-mono text-sm sm:text-base font-extrabold text-indigo-700">
+                  {state.scores[1]}
+                </span>
+                <span className="text-[11px] text-stone-500 font-semibold">B</span>
+                <span className="w-2 h-2 rounded-full bg-indigo-600" />
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Mobile drawers (Scores + Trick History) + Rules */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerTab('scores')}
+              className="lg:hidden flex items-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 cursor-pointer"
+              title="Pointages des rondes"
+            >
+              <ListOrdered className="w-3.5 h-3.5 text-teal-600" />
+              <span className="hidden xs:inline">Points</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileDrawerTab('tricks')}
+              className="lg:hidden flex items-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 cursor-pointer"
+              title="Historique des levées"
+            >
+              <History className="w-3.5 h-3.5 text-amber-600" />
+              <span>Levées</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenRules}
+              className="rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-2 text-stone-600 hover:text-stone-900 transition cursor-pointer"
+              title="Règles du jeu"
+            >
+              <BookOpen className="w-4 h-4 text-teal-600" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Spectator Banner */}
+      {state.isSpectator && (
+        <div className="bg-amber-100 border-b border-amber-200 px-4 py-1.5 text-center text-xs sm:text-sm text-amber-950 flex items-center justify-center gap-2">
+          <Eye className="w-4 h-4 text-amber-700" />
+          <span>
+            <strong>Mode spectateur</strong> — La partie est déjà commencée, vous regardez en direct.
+          </span>
+        </div>
+      )}
+
+      {/* Main Layout: Cozy Tabletop + Right Sidebar (Pointages & Levées) */}
+      <div className="flex-1 max-w-[1440px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
+        {/* Friendly Tabletop Container — fixed-height Top & Bottom slots keep East/West & center cards 100% stationary! */}
+        <div className="relative h-[580px] sm:h-[680px] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
+          {/* FIXED TOP SLOT (Action toast + Top player) */}
+          <div className="h-[74px] sm:h-[82px] shrink-0 flex flex-col items-center justify-start gap-1.5 z-10">
+            <div className="h-6 flex items-center justify-center max-w-[92%]">
+              {state.lastActionText && (
+                <div className="rounded-full bg-white/85 backdrop-blur-sm border border-stone-200/90 px-3.5 py-0.5 text-[11px] sm:text-xs font-semibold text-stone-700 truncate shadow-xs">
+                  {state.lastActionText}
+                </div>
+              )}
+            </div>
+            <div className="h-10 flex items-center justify-center w-full">
+              {renderHorizontalPlayerBadge(topSeat)}
+            </div>
+          </div>
+
+          {/* FIXED-CENTER MIDDLE PLAY ZONE (Left & Right players pinned at exact vertical midpoint + 4 center trick cards) */}
+          <div className="relative flex-1 w-full">
+            {renderRotatedSidePlayerBadge(leftSeat, 'left')}
+            {renderRotatedSidePlayerBadge(rightSeat, 'right')}
+
+            {/* Center Trick Zone — ALL 4 CARDS anchored strictly to the exact midpoint */}
+            <div className="absolute inset-0 flex items-center justify-center">
+              {/* Top seat played card */}
+              {getTrickCardForSeat(topSeat) && (
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -mt-[54px] sm:-mt-[66px] z-10">
+                  <div className="animate-card-in">
+                    <PlayingCard
+                      card={getTrickCardForSeat(topSeat)!}
+                      size="sm"
+                      highlighted={trickWinnerDuringPause === topSeat}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Bottom seat played card */}
+              {getTrickCardForSeat(bottomSeat) && (
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 mt-[54px] sm:mt-[66px] z-10">
+                  <div className="animate-card-in">
+                    <PlayingCard
+                      card={getTrickCardForSeat(bottomSeat)!}
+                      size="sm"
+                      highlighted={trickWinnerDuringPause === bottomSeat}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Left (Ouest) played card — fixed offset from CENTER */}
+              {getTrickCardForSeat(leftSeat) && (
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -ml-[58px] sm:-ml-[74px] z-10">
+                  <div className="animate-card-in">
+                    <PlayingCard
+                      card={getTrickCardForSeat(leftSeat)!}
+                      size="sm"
+                      highlighted={trickWinnerDuringPause === leftSeat}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Right (Est) played card — fixed offset from CENTER */}
+              {getTrickCardForSeat(rightSeat) && (
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ml-[58px] sm:ml-[74px] z-10">
+                  <div className="animate-card-in">
+                    <PlayingCard
+                      card={getTrickCardForSeat(rightSeat)!}
+                      size="sm"
+                      highlighted={trickWinnerDuringPause === rightSeat}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Subtle prompt when waiting for 1st card to set trump */}
+              {isFirstCardDefiningTrump && state.currentTrick.length === 0 && !isMyTurn && (
+                <div className="rounded-2xl bg-white/80 border border-stone-200 px-3.5 py-2 text-xs font-semibold text-stone-600 text-center shadow-xs">
+                  En attente de la 1re carte (définit l&apos;atout)...
+                </div>
+              )}
+
+              {/* BIDDING POPUP (1 to 12 in a 4x3 grid, NO Sans atout option) */}
+              {isMyTurn && state.phase === 'bidding' && (
+                <div className="z-20 w-full max-w-[270px] sm:max-w-xs rounded-3xl bg-white/95 backdrop-blur-md border border-amber-300 p-4 sm:p-5 shadow-2xl">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-stone-900">
+                      Votre mise
+                    </h3>
+                    {remainingSeconds !== null && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 font-mono text-xs font-extrabold px-2.5 py-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        {remainingSeconds}s
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mb-3 text-xs text-stone-600">
+                    {state.highestBid
+                      ? `Mise actuelle : ${state.highestBid.amount}`
+                      : 'Vous parlez en premier'}
+                  </div>
+
+                  {/* 4 x 3 Grid for bids 1..12 */}
+                  <div className="grid grid-cols-4 gap-2 mb-3">
+                    {BID_AMOUNTS.map((amt) => {
+                      const allowed = canBidOption(amt);
+                      return (
+                        <button
+                          key={amt}
+                          type="button"
+                          disabled={!allowed}
+                          onClick={() =>
+                            onSend({ type: 'bid', pass: false, amount: amt, noTrump: false })
+                          }
+                          className="rounded-xl bg-teal-600 hover:bg-teal-500 disabled:bg-stone-100 disabled:text-stone-300 disabled:cursor-not-allowed text-white font-extrabold py-2.5 text-sm shadow-xs transition cursor-pointer"
+                        >
+                          {amt}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!canPass}
+                    onClick={() => onSend({ type: 'bid', pass: true })}
+                    className="w-full rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 disabled:cursor-not-allowed text-stone-700 font-bold py-2.5 text-xs sm:text-sm transition cursor-pointer"
+                  >
+                    {canPass ? 'Passer' : '1er joueur : mise obligatoire (1 à 12)'}
+                  </button>
+                </div>
+              )}
+
+              {/* ROUND END OVERLAY */}
+              {state.phase === 'round_end' && latestRound && (
+                <div className="z-20 w-full max-w-sm rounded-3xl bg-white/95 backdrop-blur-md border border-teal-300 p-5 shadow-2xl text-center">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 text-teal-800 px-3 py-1 text-xs font-bold mb-2">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Fin de la manche #{latestRound.roundNumber}
+                  </div>
+                  <h3 className="font-display text-2xl font-bold text-stone-900">
+                    {latestRound.bidSucceeded ? 'Contrat réussi !' : 'Contrat chuté !'}
+                  </h3>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-teal-50 border border-teal-200 p-3">
+                      <div className="text-xs text-teal-800 font-bold">Équipe A (N/S)</div>
+                      <div className="text-xl font-extrabold text-stone-900 mt-0.5">
+                        {latestRound.team0RoundPts >= 0
+                          ? `+${latestRound.team0RoundPts}`
+                          : latestRound.team0RoundPts}
+                      </div>
+                      <div className="text-xs text-stone-500">
+                        Total : {latestRound.team0Total} / {TARGET_SCORE}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3">
+                      <div className="text-xs text-indigo-800 font-bold">Équipe B (E/O)</div>
+                      <div className="text-xl font-extrabold text-stone-900 mt-0.5">
+                        {latestRound.team1RoundPts >= 0
+                          ? `+${latestRound.team1RoundPts}`
+                          : latestRound.team1RoundPts}
+                      </div>
+                      <div className="text-xs text-stone-500">
+                        Total : {latestRound.team1Total} / {TARGET_SCORE}
+                      </div>
+                    </div>
+                  </div>
+                  <p className="mt-3 text-xs text-stone-500">
+                    Distribution de la prochaine manche...
+                  </p>
+                </div>
+              )}
+
+              {/* GAME OVER MODAL */}
+              {state.phase === 'game_over' && state.winningTeam !== null && (
+                <div className="z-30 w-full max-w-sm rounded-3xl bg-white/95 backdrop-blur-md border border-amber-300 p-6 shadow-2xl text-center">
+                  <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-600 mb-3">
+                    <Trophy className="w-8 h-8" />
+                  </div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
+                    Victoire de l&apos;Équipe {state.winningTeam === 0 ? 'A' : 'B'} !
+                  </h2>
+                  <p className="text-sm text-stone-600 mt-1">
+                    {state.seats
+                      .filter((s) => s.team === state.winningTeam)
+                      .map((s) => s.username)
+                      .join(' & ')}
+                  </p>
+
+                  <div className="mt-5 grid grid-cols-2 gap-3">
+                    <div
+                      className={`rounded-2xl p-3 border ${
+                        state.winningTeam === 0
+                          ? 'bg-teal-50 border-teal-400'
+                          : 'bg-stone-50 border-stone-200'
+                      }`}
+                    >
+                      <div className="text-xs text-teal-800 font-bold flex items-center justify-center gap-1">
+                        {state.winningTeam === 0 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
+                        Équipe A
+                      </div>
+                      <div className="text-3xl font-extrabold text-stone-900 mt-1">
+                        {state.scores[0]}
+                      </div>
+                    </div>
+                    <div
+                      className={`rounded-2xl p-3 border ${
+                        state.winningTeam === 1
+                          ? 'bg-indigo-50 border-indigo-400'
+                          : 'bg-stone-50 border-stone-200'
+                      }`}
+                    >
+                      <div className="text-xs text-indigo-800 font-bold flex items-center justify-center gap-1">
+                        {state.winningTeam === 1 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
+                        Équipe B
+                      </div>
+                      <div className="text-3xl font-extrabold text-stone-900 mt-1">
+                        {state.scores[1]}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onLeavePage}
+                    className="mt-5 w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer"
+                  >
+                    Retour à l&apos;accueil
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* FIXED BOTTOM SLOT (Turn prompt + Fanned hand + Bottom player badge — NEVER changes height!) */}
+          <div
+            className={`${
+              state.isSpectator ? 'h-11' : 'h-[174px] sm:h-[214px]'
+            } shrink-0 flex flex-col items-center justify-end gap-1.5 z-10`}
+          >
+            {!state.isSpectator && (
+              <>
+                {/* Fixed-height turn guidance slot */}
+                <div className="h-7 flex items-center justify-center">
+                  {isMyTurn && state.phase === 'playing' && (
+                    <div className="inline-flex items-center gap-2 rounded-full bg-teal-600 text-white px-3.5 py-1 text-xs font-bold shadow-md">
+                      <span>
+                        {isFirstCardDefiningTrump
+                          ? "À vous ! Votre 1re carte définit l'atout"
+                          : state.leadSuit
+                            ? `À vous ! Fournissez ${SUIT_SYMBOLS[state.leadSuit]} ${SUIT_NAMES_FR[state.leadSuit]}`
+                            : 'À vous ! Entamez la levée'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Fixed-height fanned hand slot directly ON the tabletop */}
+                <div className="h-[100px] sm:h-[134px] flex items-end justify-center pb-1.5 px-2 max-w-full overflow-visible">
+                  {state.myHand.map((card, idx) => {
+                    const total = state.myHand.length;
+                    const mid = (total - 1) / 2;
+                    const offset = idx - mid;
+                    const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
+                    const arcY = Math.round(offset * offset * 1.8);
+
+                    const canPlayNow = isMyTurn && state.phase === 'playing';
+                    const isLegal = canPlayNow && legalSet.has(card.id);
+                    const isForbidden = canPlayNow && !isLegal;
+
+                    return (
+                      <div
+                        key={card.id}
+                        style={{
+                          transform: `translateY(${arcY}px) rotate(${angleDeg}deg)`,
+                          transformOrigin: 'bottom center',
+                          zIndex: idx + 1,
+                        }}
+                        className={`${
+                          idx === 0 ? '' : '-ml-[22px] sm:-ml-6'
+                        } transition-transform duration-150 ${
+                          isLegal ? 'hover:-translate-y-5 hover:z-40' : ''
+                        }`}
+                      >
+                        <PlayingCard
+                          card={card}
+                          size="fan"
+                          playable={isLegal}
+                          disabled={isForbidden}
+                          onClick={
+                            isLegal
+                              ? () => onSend({ type: 'play_card', cardId: card.id })
+                              : undefined
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {/* Fixed-height bottom player badge */}
+            <div className="h-9 flex items-center justify-center w-full">
+              {renderHorizontalPlayerBadge(bottomSeat, true)}
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Right Sidebar with Tabs: Pointages | Levées */}
+        <aside className="hidden lg:flex flex-col rounded-3xl bg-white/95 border border-stone-200 p-4 h-fit max-h-[calc(100vh-5.5rem)] sticky top-18 shadow-lg shadow-stone-300/20">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-stone-100 p-1 mb-4 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSidebarTab('scores')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
+                sidebarTab === 'scores'
+                  ? 'bg-white text-teal-800 shadow-xs'
+                  : 'text-stone-500 hover:text-stone-800'
+              }`}
+            >
+              <ListOrdered className="w-3.5 h-3.5" />
+              Pointages
+            </button>
+            <button
+              type="button"
+              onClick={() => setSidebarTab('tricks')}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
+                sidebarTab === 'tricks'
+                  ? 'bg-white text-teal-800 shadow-xs'
+                  : 'text-stone-500 hover:text-stone-800'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              Levées ({state.tricksHistory?.length ?? 0})
+            </button>
+          </div>
+
+          <div className="overflow-y-auto pr-0.5">
+            {sidebarTab === 'scores' ? renderScoresTabContent() : renderTricksHistoryContent()}
+          </div>
+        </aside>
+      </div>
+
+      {/* Mobile Drawer for Scores & Trick History */}
+      {mobileDrawerTab !== null && (
+        <div className="fixed inset-0 z-50 lg:hidden flex justify-end bg-stone-900/40 backdrop-blur-xs">
+          <div className="w-full max-w-sm bg-[#fffdf9] border-l border-stone-200 p-5 flex flex-col h-full shadow-2xl">
+            <div className="flex items-center justify-between mb-3 shrink-0">
+              <h2 className="font-display text-xl font-bold text-stone-900">
+                {mobileDrawerTab === 'scores' ? 'Pointages & Rondes' : 'Historique des levées'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMobileDrawerTab(null)}
+                className="rounded-xl p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-900 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-stone-100 p-1 mb-4 shrink-0">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerTab('scores')}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
+                  mobileDrawerTab === 'scores'
+                    ? 'bg-white text-teal-800 shadow-xs'
+                    : 'text-stone-500'
+                }`}
+              >
+                <ListOrdered className="w-3.5 h-3.5" />
+                Pointages
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileDrawerTab('tricks')}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
+                  mobileDrawerTab === 'tricks'
+                    ? 'bg-white text-teal-800 shadow-xs'
+                    : 'text-stone-500'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                Levées ({state.tricksHistory?.length ?? 0})
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto">
+              {mobileDrawerTab === 'scores'
+                ? renderScoresTabContent()
+                : renderTricksHistoryContent()}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
