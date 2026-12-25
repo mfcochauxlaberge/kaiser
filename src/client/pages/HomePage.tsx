@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   PlusCircle,
   ArrowRight,
@@ -46,6 +46,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
   const [joining, setJoining] = useState(false);
 
   const [tab, setTab] = useState<'leaderboard' | 'active' | 'history'>('leaderboard');
@@ -79,6 +80,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, []);
 
   const handleCreateGame = async () => {
+    if (creatingRef.current) return;
+    creatingRef.current = true;
     setCreating(true);
     setJoinError(null);
     try {
@@ -87,6 +90,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     } catch (err) {
       setJoinError(err instanceof Error ? err.message : 'Erreur lors de la création.');
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   };

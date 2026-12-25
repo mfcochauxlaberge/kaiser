@@ -14,6 +14,7 @@ interface QueueSocketMeta {
   username: string;
   elo: number;
   joinedAt: number;
+  matched?: boolean;
 }
 
 interface ParticipantSpec {
@@ -39,6 +40,8 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 export class Matchmaker extends DurableObject<Env> {
+  private matching = false;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
@@ -61,6 +64,7 @@ export class Matchmaker extends DurableObject<Env> {
     for (const existingWs of this.ctx.getWebSockets()) {
       const meta = existingWs.deserializeAttachment() as QueueSocketMeta | null;
       if (meta && meta.userId === userId) {
+        existingWs.serializeAttachment({ ...meta, matched: true });
         try {
           existingWs.close(1000, 'Nouvelle connexion en file');
         } catch {
@@ -91,8 +95,12 @@ export class Matchmaker extends DurableObject<Env> {
       const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
       const msg = JSON.parse(raw) as MatchmakerClientMessage;
       if (msg.type === 'cancel') {
+        const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
+        if (meta) {
+          ws.serializeAttachment({ ...meta, matched: true });
+        }
         ws.close(1000, 'Annulé par le joueur');
-        await this.tryMatchAndBroadcast();
+        await this.tryMatchAndBroadcast(ws);
       }
     } catch {
       // ignore
@@ -100,12 +108,16 @@ export class Matchmaker extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
+    const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
+    if (meta && !meta.matched) {
+      ws.serializeAttachment({ ...meta, matched: true });
+    }
     try {
       ws.close();
     } catch {
       // ignore
     }
-    await this.tryMatchAndBroadcast();
+    await this.tryMatchAndBroadcast(ws);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -116,81 +128,103 @@ export class Matchmaker extends DurableObject<Env> {
     await this.tryMatchAndBroadcast();
   }
 
-  private getWaitingEntries(): Array<{ ws: WebSocket; meta: QueueSocketMeta }> {
+  private getWaitingEntries(
+    excludeWs?: WebSocket
+  ): Array<{ ws: WebSocket; meta: QueueSocketMeta }> {
     const entries: Array<{ ws: WebSocket; meta: QueueSocketMeta }> = [];
+    const seenUserIds = new Set<string>();
     for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      if (ws.readyState !== WebSocket.OPEN) continue;
       const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
-      if (meta) {
-        entries.push({ ws, meta });
-      }
+      if (!meta || meta.matched) continue;
+      if (seenUserIds.has(meta.userId)) continue;
+      seenUserIds.add(meta.userId);
+      entries.push({ ws, meta });
     }
     // Sort oldest first
     entries.sort((a, b) => a.meta.joinedAt - b.meta.joinedAt);
     return entries;
   }
 
-  private async tryMatchAndBroadcast(): Promise<void> {
-    let waiting = this.getWaitingEntries();
-    const now = Date.now();
+  private async tryMatchAndBroadcast(excludeWs?: WebSocket): Promise<void> {
+    // Prevent concurrent matching (e.g. alarm + webSocketClose racing during D1/DO awaits)
+    if (this.matching) return;
+    this.matching = true;
 
-    // 1. Try forming full 4-human matches sorted by Elo
-    while (waiting.length >= 4) {
-      const byElo = [...waiting].sort((a, b) => a.meta.elo - b.meta.elo);
-      let bestStart = -1;
-      let bestSpread = Infinity;
+    try {
+      let waiting = this.getWaitingEntries(excludeWs);
+      const now = Date.now();
 
-      for (let i = 0; i <= byElo.length - 4; i++) {
-        const group = byElo.slice(i, i + 4);
-        const spread = group[3].meta.elo - group[0].meta.elo;
-        const maxWaitSec = Math.max(...group.map((g) => (now - g.meta.joinedAt) / 1000));
-        // Tolerance starts at 150 Elo and widens by 60 Elo per second waited
-        const allowedSpread = 150 + maxWaitSec * 60;
-        if (spread <= allowedSpread && spread < bestSpread) {
-          bestSpread = spread;
-          bestStart = i;
+      // 1. Try forming full 4-human matches sorted by Elo
+      while (waiting.length >= 4) {
+        const byElo = [...waiting].sort((a, b) => a.meta.elo - b.meta.elo);
+        let bestStart = -1;
+        let bestSpread = Infinity;
+
+        for (let i = 0; i <= byElo.length - 4; i++) {
+          const group = byElo.slice(i, i + 4);
+          const spread = group[3].meta.elo - group[0].meta.elo;
+          const maxWaitSec = Math.max(...group.map((g) => (now - g.meta.joinedAt) / 1000));
+          // Tolerance starts at 150 Elo and widens by 60 Elo per second waited
+          const allowedSpread = 150 + maxWaitSec * 60;
+          if (spread <= allowedSpread && spread < bestSpread) {
+            bestSpread = spread;
+            bestStart = i;
+          }
         }
+
+        if (bestStart === -1) break;
+        const chosen = byElo.slice(bestStart, bestStart + 4);
+        const chosenIds = new Set(chosen.map((c) => c.meta.userId));
+        // Mark matched synchronously BEFORE any await so they can NEVER be picked again!
+        for (const c of chosen) {
+          c.ws.serializeAttachment({ ...c.meta, matched: true });
+        }
+        waiting = waiting.filter((w) => !chosenIds.has(w.meta.userId));
+        await this.launchCompetitiveGame(chosen);
       }
 
-      if (bestStart === -1) break;
-      const chosen = byElo.slice(bestStart, bestStart + 4);
-      const chosenIds = new Set(chosen.map((c) => c.meta.userId));
-      await this.launchCompetitiveGame(chosen);
-      waiting = waiting.filter((w) => !chosenIds.has(w.meta.userId));
-    }
-
-    // 2. If anyone has waited >= 10 seconds, match them with closest waiting humans + AI models!
-    while (waiting.length > 0 && now - waiting[0].meta.joinedAt >= MAX_WAIT_MS) {
-      const anchor = waiting[0];
-      const others = waiting
-        .slice(1)
-        .sort(
-          (a, b) =>
-            Math.abs(a.meta.elo - anchor.meta.elo) - Math.abs(b.meta.elo - anchor.meta.elo)
-        );
-      const chosen = [anchor, ...others.slice(0, 3)];
-      const chosenIds = new Set(chosen.map((c) => c.meta.userId));
-      await this.launchCompetitiveGame(chosen);
-      waiting = waiting.filter((w) => !chosenIds.has(w.meta.userId));
-    }
-
-    // 3. Broadcast queue status to remaining waiting players & schedule next 1s tick
-    if (waiting.length > 0) {
-      for (const entry of waiting) {
-        const elapsedSeconds = Math.max(0, Math.floor((now - entry.meta.joinedAt) / 1000));
-        const msg: MatchmakerServerMessage = {
-          type: 'queue',
-          waitingCount: waiting.length,
-          elapsedSeconds,
-          maxWaitSeconds: Math.floor(MAX_WAIT_MS / 1000),
-          yourElo: entry.meta.elo,
-        };
-        try {
-          entry.ws.send(JSON.stringify(msg));
-        } catch {
-          // ignore
+      // 2. If anyone has waited >= 10 seconds, match them with closest waiting humans + AI models!
+      while (waiting.length > 0 && now - waiting[0].meta.joinedAt >= MAX_WAIT_MS) {
+        const anchor = waiting[0];
+        const others = waiting
+          .slice(1)
+          .sort(
+            (a, b) =>
+              Math.abs(a.meta.elo - anchor.meta.elo) - Math.abs(b.meta.elo - anchor.meta.elo)
+          );
+        const chosen = [anchor, ...others.slice(0, 3)];
+        const chosenIds = new Set(chosen.map((c) => c.meta.userId));
+        // Mark matched synchronously BEFORE any await so they can NEVER be picked again!
+        for (const c of chosen) {
+          c.ws.serializeAttachment({ ...c.meta, matched: true });
         }
+        waiting = waiting.filter((w) => !chosenIds.has(w.meta.userId));
+        await this.launchCompetitiveGame(chosen);
       }
-      await this.ctx.storage.setAlarm(now + 1000);
+
+      // 3. Broadcast queue status to remaining waiting players & schedule next 1s tick
+      if (waiting.length > 0) {
+        for (const entry of waiting) {
+          const elapsedSeconds = Math.max(0, Math.floor((now - entry.meta.joinedAt) / 1000));
+          const msg: MatchmakerServerMessage = {
+            type: 'queue',
+            waitingCount: waiting.length,
+            elapsedSeconds,
+            maxWaitSeconds: Math.floor(MAX_WAIT_MS / 1000),
+            yourElo: entry.meta.elo,
+          };
+          try {
+            entry.ws.send(JSON.stringify(msg));
+          } catch {
+            // ignore
+          }
+        }
+        await this.ctx.storage.setAlarm(now + 1000);
+      }
+    } finally {
+      this.matching = false;
     }
   }
 
