@@ -38,7 +38,41 @@ function makeSessionCookie(token: string, maxAgeSeconds = 60 * 60 * 24 * 30): st
   return `kaiser_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
+const INACTIVE_GAME_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+async function cleanupInactiveGames(env: Env): Promise<number> {
+  const cutoff = Date.now() - INACTIVE_GAME_TTL_MS;
+  const { results } = await env.DB.prepare(
+    `SELECT id, code FROM games
+     WHERE status IN ('waiting', 'playing')
+       AND COALESCE(last_activity_at, started_at, created_at) < ?`
+  )
+    .bind(cutoff)
+    .all();
+
+  const stale = (results ?? []) as Array<{ id: string; code: string }>;
+  if (stale.length === 0) return 0;
+
+  // Clean up Durable Object state for each expired game
+  await Promise.allSettled(
+    stale.map(async (g) => {
+      const doId = env.GAME_ROOM.idFromName(g.code);
+      const stub = env.GAME_ROOM.get(doId);
+      await stub.fetch('https://room.internal/cleanup', { method: 'DELETE' });
+    })
+  );
+
+  // Delete expired games from D1 (cascades game_players, game_rounds, elo_history)
+  const stmts = stale.map((g) => env.DB.prepare('DELETE FROM games WHERE id = ?').bind(g.id));
+  await env.DB.batch(stmts);
+  return stale.length;
+}
+
 export default {
+  async scheduled(_event: ScheduledEvent, env: Env): Promise<void> {
+    await cleanupInactiveGames(env);
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
@@ -258,10 +292,10 @@ export default {
 
         const now = Date.now();
         await env.DB.prepare(
-          `INSERT INTO games (id, code, status, host_user_id, created_at)
-           VALUES (?, ?, 'waiting', ?, ?)`
+          `INSERT INTO games (id, code, status, host_user_id, created_at, last_activity_at)
+           VALUES (?, ?, 'waiting', ?, ?, ?)`
         )
-          .bind(gameId, code, user.id, now)
+          .bind(gameId, code, user.id, now, now)
           .run();
 
         // Initialize Durable Object room
@@ -285,6 +319,7 @@ export default {
       }
 
       if (pathname === '/api/games' && request.method === 'GET') {
+        await cleanupInactiveGames(env);
         const statusFilter = url.searchParams.get('status'); // 'active' | 'finished' | null
         let query = `
           SELECT g.*, u.username AS host_username

@@ -285,6 +285,20 @@ export class GameRoom extends DurableObject<Env> {
       return Response.json({ ok: true });
     }
 
+    if (url.pathname === '/cleanup' && request.method === 'DELETE') {
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          ws.close(1000, 'Partie expirée pour inactivité');
+        } catch {
+          // ignore
+        }
+      }
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      this.room = null;
+      return Response.json({ ok: true });
+    }
+
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
       const room = await this.loadRoom();
       if (!room || !room.initialized) {
@@ -696,8 +710,10 @@ export class GameRoom extends DurableObject<Env> {
     room.dealerSeat = 3; // Round 1 dealer rotates to seat 0
 
     const now = Date.now();
-    await this.env.DB.prepare("UPDATE games SET status = 'playing', started_at = ? WHERE id = ?")
-      .bind(now, room.gameId)
+    await this.env.DB.prepare(
+      "UPDATE games SET status = 'playing', started_at = ?, last_activity_at = ? WHERE id = ?"
+    )
+      .bind(now, now, room.gameId)
       .run();
     await this.syncPlayersToD1();
 
@@ -780,6 +796,7 @@ export class GameRoom extends DurableObject<Env> {
 
     await this.scheduleTurnAlarm();
     await this.saveRoom();
+    await this.touchGameActivity();
     this.broadcastState();
   }
 
@@ -818,6 +835,7 @@ export class GameRoom extends DurableObject<Env> {
       room.turnSeat = nextSeat(seat);
       await this.scheduleTurnAlarm();
       await this.saveRoom();
+      await this.touchGameActivity();
       this.broadcastState();
       return;
     }
@@ -1154,11 +1172,22 @@ export class GameRoom extends DurableObject<Env> {
     }
   }
 
+  private async touchGameActivity(): Promise<void> {
+    if (!this.room) return;
+    await this.env.DB.prepare('UPDATE games SET last_activity_at = ? WHERE id = ?')
+      .bind(Date.now(), this.room.gameId)
+      .run();
+  }
+
   private async syncPlayersToD1(): Promise<void> {
     const room = this.room;
     if (!room) return;
     const stmts: D1PreparedStatement[] = [
       this.env.DB.prepare('DELETE FROM game_players WHERE game_id = ?').bind(room.gameId),
+      this.env.DB.prepare('UPDATE games SET last_activity_at = ? WHERE id = ?').bind(
+        Date.now(),
+        room.gameId
+      ),
     ];
     for (const s of room.seats) {
       if (s.occupied && s.username) {
@@ -1212,8 +1241,8 @@ export class GameRoom extends DurableObject<Env> {
         now
       ),
       this.env.DB.prepare(
-        `UPDATE games SET team0_score = ?, team1_score = ?, rounds_played = ? WHERE id = ?`
-      ).bind(summary.team0Total, summary.team1Total, summary.roundNumber, room.gameId),
+        `UPDATE games SET team0_score = ?, team1_score = ?, rounds_played = ?, last_activity_at = ? WHERE id = ?`
+      ).bind(summary.team0Total, summary.team1Total, summary.roundNumber, now, room.gameId),
     ]);
   }
 

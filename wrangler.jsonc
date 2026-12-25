@@ -3,6 +3,9 @@
   "name": "kaiser",
   "main": "src/worker/index.ts",
   "compatibility_date": "2025-01-29",
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

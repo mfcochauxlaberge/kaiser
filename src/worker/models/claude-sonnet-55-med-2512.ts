@@ -1,5 +1,5 @@
 /**
- * claude-sonnet-55-med
+ * claude-sonnet-55-med-2512
  * ====================
  * IA Kaiser fondée sur l'inférence d'information cachée :
  *
@@ -29,12 +29,12 @@ import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } fro
 // ---------------------------------------------------------------------------
 
 export const CFG = {
-  bidSamples: 120, // mains échantillonnées pour les mises
-  rollSamples: 90, // mains échantillonnées (simulations) en début de manche
-  ddSamples: 48, // mains échantillonnées (résolution exacte) en fin de manche
+  bidSamples: 250, // mains échantillonnées pour les mises
+  rollSamples: 200, // mains échantillonnées (simulations) en début de manche
+  ddSamples: 100, // mains échantillonnées (résolution exacte) en fin de manche
   ddMaxHand: 5, // résolution exacte quand il reste ≤ ddMaxHand cartes en main
-  ddNodeCap: 120000, // plafond de nœuds par main échantillonnée
-  ddNodeBudget: 900000, // budget total de nœuds par décision
+  ddNodeCap: 200000, // plafond de nœuds par main échantillonnée
+  ddNodeBudget: 1500000, // budget total de nœuds par décision
   edge: 0.35, // probabilité d'un point de plus (notre jeu > politique heuristique)
   tau: 2.2, // tolérance de l'inférence sur les mises passées
   mu: 0.8, // marge de prudence des joueurs qui surenchérissent après nous
@@ -1031,8 +1031,8 @@ function decideCard(ctx: ModelCardContext): string {
 }
 
 export const claudeSonnet55Med: AIModel = {
-  id: 'claude-sonnet-55-med',
-  name: 'claude-sonnet-55-med',
+  id: 'claude-sonnet-55-med-2512',
+  name: 'claude-sonnet-55-med-2512',
   description:
     'IA Kaiser : inférence des mains cachées, simulations de manche et résolution exacte des fins de manche',
   chooseBid: decideBid,

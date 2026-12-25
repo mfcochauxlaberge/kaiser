@@ -1,7 +1,7 @@
 import type { Env } from '../env';
 import { isBidLegal } from '../kaiser';
 import { claudeOpus55Med2512 } from './claude-opus-55-med-2512';
-import { claudeSonnet55Med } from './claude-sonnet-55-med';
+import { claudeSonnet55Med } from './claude-sonnet-55-med-2512';
 import { gem4HydroHigh2512 } from './gem-4-hydro-high-2512';
 import { gem4NeonMed1225 } from './gem-4-neon-med-1225';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';

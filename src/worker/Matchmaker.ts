@@ -267,10 +267,10 @@ export class Matchmaker extends DurableObject<Env> {
     const now = Date.now();
 
     await this.env.DB.prepare(
-      `INSERT INTO games (id, code, mode, status, host_user_id, created_at, started_at)
-       VALUES (?, ?, 'competitive', 'playing', ?, ?, ?)`
+      `INSERT INTO games (id, code, mode, status, host_user_id, created_at, started_at, last_activity_at)
+       VALUES (?, ?, 'competitive', 'playing', ?, ?, ?, ?)`
     )
-      .bind(gameId, code, hostUserId, now, now)
+      .bind(gameId, code, hostUserId, now, now, now)
       .run();
 
     // Initialize & auto-start GameRoom in competitive mode
