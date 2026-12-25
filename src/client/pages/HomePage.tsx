@@ -553,7 +553,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-stone-500">
-                  Minimum <strong>10 parties classées</strong> requises pour figurer au classement Elo.
+                  Minimum <strong>5 parties classées</strong> requises pour figurer au classement Elo.
                 </p>
                 <div className="inline-flex gap-1 rounded-xl bg-stone-100 p-1 text-xs font-bold">
                   {(
@@ -597,7 +597,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     ).length === 0 ? (
                       <tr>
                         <td colSpan={6} className="py-10 text-center text-sm text-stone-400">
-                          Aucun compétiteur n&apos;a encore joué 10 parties classées.
+                          Aucun compétiteur n&apos;a encore joué 5 parties classées.
                         </td>
                       </tr>
                     ) : (

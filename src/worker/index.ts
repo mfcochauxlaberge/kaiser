@@ -214,13 +214,13 @@ export default {
           env.DB.prepare(
             `SELECT id, username, elo, ranked_played, ranked_won, ranked_lost
              FROM users
-             WHERE ranked_played >= 10
+             WHERE ranked_played >= 5
              ORDER BY elo DESC, ranked_won DESC`
           ).all(),
           env.DB.prepare(
             `SELECT id, name, description, elo, games_played, games_won, games_lost
              FROM ai_models
-             WHERE games_played >= 10
+             WHERE games_played >= 5
              ORDER BY elo DESC, games_won DESC`
           ).all(),
         ]);
