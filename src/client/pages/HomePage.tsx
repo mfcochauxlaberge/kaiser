@@ -547,10 +547,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <tr className="border-b border-stone-200 text-xs uppercase text-stone-400">
                       <th className="py-3 px-3">#</th>
                       <th className="py-3 px-3">Compétiteur</th>
-                      <th className="py-3 px-3">Type</th>
-                      <th className="py-3 px-3 text-center">Classées</th>
+                      <th className="py-3 px-3 text-center">Type</th>
                       <th className="py-3 px-3 text-center">V / D</th>
-                      <th className="py-3 px-3 text-center">% Victoires</th>
+                      <th className="py-3 px-3 text-center">%</th>
                       <th className="py-3 px-3 text-right">Elo</th>
                     </tr>
                   </thead>
@@ -580,25 +579,25 @@ export const HomePage: React.FC<HomePageProps> = ({
                                   </span>
                                 )}
                               </div>
-                              {e.description && (
-                                <div className="text-[11px] text-stone-400">{e.description}</div>
-                              )}
                             </td>
-                            <td className="py-3 px-3">
+                            <td className="py-3 px-3 text-center">
                               {e.type === 'ai' ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
-                                  <Cpu className="w-3 h-3" />
-                                  IA
+                                <span
+                                  title="IA"
+                                  aria-label="IA"
+                                  className="inline-flex items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 p-1.5 text-indigo-700"
+                                >
+                                  <Cpu className="w-3.5 h-3.5" />
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 border border-stone-200 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
-                                  <User className="w-3 h-3" />
-                                  Humain
+                                <span
+                                  title="Humain"
+                                  aria-label="Humain"
+                                  className="inline-flex items-center justify-center rounded-full bg-stone-100 border border-stone-200 p-1.5 text-stone-600"
+                                >
+                                  <User className="w-3.5 h-3.5" />
                                 </span>
                               )}
-                            </td>
-                            <td className="py-3 px-3 text-center text-stone-600">
-                              {e.rankedPlayed}
                             </td>
                             <td className="py-3 px-3 text-center font-mono text-xs">
                               <span className="font-bold text-teal-700">{e.rankedWon}</span>
