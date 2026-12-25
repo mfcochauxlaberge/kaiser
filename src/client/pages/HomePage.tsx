@@ -12,9 +12,18 @@ import {
   RefreshCw,
   Crown,
   Bot,
+  Swords,
+  Cpu,
+  User,
 } from 'lucide-react';
-import type { GameListItem, UserProfile } from '../../shared/types';
-import { apiCreateGame, apiFindGameByCode, apiGetGames, apiGetUsers, apiLogout } from '../api';
+import type { GameListItem, LeaderboardEntry, UserProfile } from '../../shared/types';
+import {
+  apiCreateGame,
+  apiFindGameByCode,
+  apiGetGames,
+  apiGetLeaderboard,
+  apiLogout,
+} from '../api';
 import { SuitEmblem } from '../components/SuitEmblem';
 
 interface HomePageProps {
@@ -22,6 +31,7 @@ interface HomePageProps {
   onRefreshUser: () => void;
   onLogout: () => void;
   onOpenGame: (code: string) => void;
+  onOpenCompetitive: () => void;
   onOpenRules: () => void;
 }
 
@@ -30,6 +40,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onRefreshUser,
   onLogout,
   onOpenGame,
+  onOpenCompetitive,
   onOpenRules,
 }) => {
   const [joinCode, setJoinCode] = useState('');
@@ -37,23 +48,24 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
 
-  const [tab, setTab] = useState<'active' | 'history' | 'leaderboard'>('active');
+  const [tab, setTab] = useState<'leaderboard' | 'active' | 'history'>('leaderboard');
+  const [leaderboardFilter, setLeaderboardFilter] = useState<'all' | 'user' | 'ai'>('all');
   const [activeGames, setActiveGames] = useState<GameListItem[]>([]);
   const [finishedGames, setFinishedGames] = useState<GameListItem[]>([]);
-  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [loadingLists, setLoadingLists] = useState(true);
 
   const loadData = async () => {
     setLoadingLists(true);
     try {
-      const [aRes, fRes, uRes] = await Promise.all([
+      const [aRes, fRes, lRes] = await Promise.all([
         apiGetGames('active'),
         apiGetGames('finished'),
-        apiGetUsers(),
+        apiGetLeaderboard(),
       ]);
       setActiveGames(aRes.games);
       setFinishedGames(fRes.games);
-      setUsers(uRes.users);
+      setLeaderboard(lRes.entries);
     } catch {
       // ignore transient error
     } finally {
@@ -132,6 +144,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="hidden md:flex items-center gap-2 rounded-xl bg-teal-50 border border-teal-200 px-3 py-1.5">
               <span className="w-2 h-2 rounded-full bg-teal-500" />
               <span className="text-sm font-bold text-teal-900">{user.username}</span>
+              <span className="text-xs font-mono font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg">
+                {user.elo} Elo
+              </span>
             </div>
             <button
               type="button"
@@ -198,15 +213,25 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <div className="h-px flex-1 bg-stone-200" />
               </div>
 
-              <button
-                type="button"
-                onClick={handleCreateGame}
-                disabled={creating}
-                className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-5 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <PlusCircle className="w-5 h-5" />
-                {creating ? 'Création du salon...' : 'Créer une nouvelle partie'}
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={onOpenCompetitive}
+                  className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-extrabold py-3.5 px-5 shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Swords className="w-5 h-5" />
+                  Mode Compétition (Elo)
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCreateGame}
+                  disabled={creating}
+                  className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-5 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <PlusCircle className="w-5 h-5" />
+                  {creating ? 'Création...' : 'Partie amicale'}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -224,23 +249,23 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-stone-900">{user.gamesPlayed}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Parties jouées</div>
-                </div>
-                <div className="rounded-2xl bg-teal-50/70 border border-teal-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-teal-700">{user.gamesWon}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Victoires</div>
-                </div>
-                <div className="rounded-2xl bg-amber-50/70 border border-amber-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-amber-700">{user.totalPoints}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Points cumulés</div>
+                <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5">
+                  <div className="text-2xl font-extrabold text-amber-800">{user.elo}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Score Elo</div>
                 </div>
                 <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/70 p-3.5">
                   <div className="text-2xl font-extrabold text-indigo-700">
-                    {user.bidsMade}/{user.bidsWon}
+                    {user.rankedWon}/{user.rankedPlayed}
                   </div>
-                  <div className="text-xs text-stone-500 mt-0.5">Enchères réussies</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Classées gagnées</div>
+                </div>
+                <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-3.5">
+                  <div className="text-2xl font-extrabold text-stone-900">{user.gamesPlayed}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Parties totales</div>
+                </div>
+                <div className="rounded-2xl bg-teal-50/70 border border-teal-200/70 p-3.5">
+                  <div className="text-2xl font-extrabold text-teal-700">{user.gamesWon}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Victoires totales</div>
                 </div>
               </div>
             </div>
@@ -260,6 +285,18 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="rounded-3xl bg-white/95 border border-stone-200/90 p-5 sm:p-6 shadow-lg shadow-stone-300/25">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setTab('leaderboard')}
+                className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
+                  tab === 'leaderboard'
+                    ? 'bg-teal-600 text-white shadow-xs'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
+                }`}
+              >
+                <Trophy className="w-4 h-4" />
+                Classement Elo ({leaderboard.length})
+              </button>
               <button
                 type="button"
                 onClick={() => setTab('active')}
@@ -283,18 +320,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               >
                 <History className="w-4 h-4" />
                 Historique ({finishedGames.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('leaderboard')}
-                className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
-                  tab === 'leaderboard'
-                    ? 'bg-teal-600 text-white shadow-xs'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
-                }`}
-              >
-                <Users className="w-4 h-4" />
-                Joueurs ({users.length})
               </button>
             </div>
 
@@ -487,49 +512,111 @@ export const HomePage: React.FC<HomePageProps> = ({
           )}
 
           {tab === 'leaderboard' && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead>
-                  <tr className="border-b border-stone-200 text-xs uppercase text-stone-400">
-                    <th className="py-3 px-3">#</th>
-                    <th className="py-3 px-3">Joueur</th>
-                    <th className="py-3 px-3 text-center">Parties</th>
-                    <th className="py-3 px-3 text-center">Victoires</th>
-                    <th className="py-3 px-3 text-center">Défaites</th>
-                    <th className="py-3 px-3 text-center">Enchères</th>
-                    <th className="py-3 px-3 text-right">Points</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {users.map((u, i) => (
-                    <tr
-                      key={u.id}
-                      className={u.id === user.id ? 'bg-teal-50/70' : 'hover:bg-stone-50'}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-stone-500">
+                  Classement général regroupant tous les joueurs humains et toutes les IA compétitives.
+                </p>
+                <div className="inline-flex gap-1 rounded-xl bg-stone-100 p-1 text-xs font-bold">
+                  {(
+                    [
+                      ['all', 'Tous'],
+                      ['user', 'Humains'],
+                      ['ai', 'IA'],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setLeaderboardFilter(val)}
+                      className={`px-3 py-1 rounded-lg transition cursor-pointer ${
+                        leaderboardFilter === val
+                          ? 'bg-white text-teal-800 shadow-xs'
+                          : 'text-stone-500 hover:text-stone-800'
+                      }`}
                     >
-                      <td className="py-3 px-3 font-mono text-stone-400">{i + 1}</td>
-                      <td className="py-3 px-3 font-bold text-stone-900">
-                        {u.username}
-                        {u.id === user.id && (
-                          <span className="ml-2 text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded">
-                            Vous
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 text-center text-stone-600">{u.gamesPlayed}</td>
-                      <td className="py-3 px-3 text-center font-bold text-teal-700">
-                        {u.gamesWon}
-                      </td>
-                      <td className="py-3 px-3 text-center text-rose-600">{u.gamesLost}</td>
-                      <td className="py-3 px-3 text-center text-stone-600">
-                        {u.bidsMade}/{u.bidsWon}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-amber-700">
-                        {u.totalPoints}
-                      </td>
-                    </tr>
+                      {label}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-xs uppercase text-stone-400">
+                      <th className="py-3 px-3">#</th>
+                      <th className="py-3 px-3">Compétiteur</th>
+                      <th className="py-3 px-3">Type</th>
+                      <th className="py-3 px-3 text-center">Classées</th>
+                      <th className="py-3 px-3 text-center">V / D</th>
+                      <th className="py-3 px-3 text-center">% Victoires</th>
+                      <th className="py-3 px-3 text-right">Elo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {leaderboard
+                      .filter((e) => leaderboardFilter === 'all' || e.type === leaderboardFilter)
+                      .map((e, i) => {
+                        const rate =
+                          e.rankedPlayed > 0
+                            ? Math.round((e.rankedWon / e.rankedPlayed) * 100)
+                            : 0;
+                        const isMe = e.type === 'user' && e.id === user.id;
+                        return (
+                          <tr
+                            key={`${e.type}-${e.id}`}
+                            className={isMe ? 'bg-teal-50/70' : 'hover:bg-stone-50'}
+                          >
+                            <td className="py-3 px-3 font-mono font-bold text-stone-500">
+                              {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                                {e.name}
+                                {isMe && (
+                                  <span className="text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded">
+                                    Vous
+                                  </span>
+                                )}
+                              </div>
+                              {e.description && (
+                                <div className="text-[11px] text-stone-400">{e.description}</div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              {e.type === 'ai' ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
+                                  <Cpu className="w-3 h-3" />
+                                  IA
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 border border-stone-200 px-2.5 py-0.5 text-[11px] font-bold text-stone-700">
+                                  <User className="w-3 h-3" />
+                                  Humain
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-center text-stone-600">
+                              {e.rankedPlayed}
+                            </td>
+                            <td className="py-3 px-3 text-center font-mono text-xs">
+                              <span className="font-bold text-teal-700">{e.rankedWon}</span>
+                              <span className="text-stone-400 mx-1">/</span>
+                              <span className="font-bold text-rose-600">{e.rankedLost}</span>
+                            </td>
+                            <td className="py-3 px-3 text-center text-stone-600">
+                              {e.rankedPlayed > 0 ? `${rate}%` : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono text-base font-extrabold text-amber-800">
+                              {e.elo}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

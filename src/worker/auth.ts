@@ -82,6 +82,10 @@ export function mapUserRow(row: Record<string, unknown>): UserProfile {
   return {
     id: String(row.id),
     username: String(row.username),
+    elo: Number(row.elo ?? 1200),
+    rankedPlayed: Number(row.ranked_played ?? 0),
+    rankedWon: Number(row.ranked_won ?? 0),
+    rankedLost: Number(row.ranked_lost ?? 0),
     gamesPlayed: Number(row.games_played ?? 0),
     gamesWon: Number(row.games_won ?? 0),
     gamesLost: Number(row.games_lost ?? 0),

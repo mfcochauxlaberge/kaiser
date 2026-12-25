@@ -15,6 +15,7 @@ export type SeatIndex = 0 | 1 | 2 | 3;
 export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
 export type GameStatus = 'waiting' | 'playing' | 'finished';
+export type GameMode = 'casual' | 'competitive';
 
 export type RoundPhase =
   | 'bidding'
@@ -31,7 +32,19 @@ export interface SeatInfo {
   username: string | null;
   isBot: boolean;
   botLevel: BotLevel | null;
+  modelId: string | null;
+  elo: number | null;
   connected: boolean;
+}
+
+export interface EloChangeInfo {
+  seat: SeatIndex;
+  entityType: 'user' | 'ai';
+  entityId: string;
+  entityName: string;
+  eloBefore: number;
+  eloAfter: number;
+  delta: number;
 }
 
 export interface SpectatorInfo {
@@ -84,6 +97,7 @@ export interface RoundSummary {
 export interface PublicGameState {
   gameId: string;
   code: string;
+  mode: GameMode;
   status: GameStatus;
   hostUserId: string;
   targetScore: number; // 40
@@ -117,6 +131,8 @@ export interface PublicGameState {
   scores: [number, number]; // [team0, team1]
   roundsHistory: RoundSummary[];
   winningTeam: TeamIndex | null;
+  forfeitTeam: TeamIndex | null;
+  eloChanges: EloChangeInfo[];
   // Viewer-specific
   mySeat: SeatIndex | null;
   isSpectator: boolean;
@@ -129,6 +145,10 @@ export interface PublicGameState {
 export interface UserProfile {
   id: string;
   username: string;
+  elo: number;
+  rankedPlayed: number;
+  rankedWon: number;
+  rankedLost: number;
   gamesPlayed: number;
   gamesWon: number;
   gamesLost: number;
@@ -138,9 +158,34 @@ export interface UserProfile {
   createdAt: number;
 }
 
+export interface LeaderboardEntry {
+  id: string;
+  name: string;
+  type: 'user' | 'ai';
+  description?: string;
+  elo: number;
+  rankedPlayed: number;
+  rankedWon: number;
+  rankedLost: number;
+}
+
+export type MatchmakerServerMessage =
+  | {
+      type: 'queue';
+      waitingCount: number;
+      elapsedSeconds: number;
+      maxWaitSeconds: number;
+      yourElo: number;
+    }
+  | { type: 'matched'; code: string }
+  | { type: 'error'; message: string };
+
+export type MatchmakerClientMessage = { type: 'cancel' } | { type: 'ping' };
+
 export interface GameListItem {
   id: string;
   code: string;
+  mode: GameMode;
   status: GameStatus;
   hostUsername: string;
   team0Score: number;

@@ -12,6 +12,7 @@ import {
   Link2,
   ListOrdered,
   Sparkles,
+  Swords,
   Trophy,
   X,
 } from 'lucide-react';
@@ -168,7 +169,12 @@ export const GameTable: React.FC<GameTableProps> = ({
           </span>
           <span className="hidden sm:inline text-[11px] font-medium text-stone-500">
             ({isTeamA ? 'Éq. A' : 'Éq. B'}
-            {seat.isBot && seat.botLevel ? ` · ${BOT_LEVEL_LABELS_FR[seat.botLevel]}` : ''})
+            {seat.elo !== null
+              ? ` · ${seat.elo} Elo`
+              : seat.isBot && seat.botLevel
+                ? ` · ${BOT_LEVEL_LABELS_FR[seat.botLevel]}`
+                : ''}
+            )
           </span>
         </div>
 
@@ -584,8 +590,14 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           </div>
 
-          {/* Center: Trump & Scoreboard */}
+          {/* Center: Mode + Trump & Scoreboard */}
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+            {state.mode === 'competitive' && (
+              <div className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 text-[11px] font-extrabold text-indigo-800">
+                <Swords className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Compétition</span>
+              </div>
+            )}
             {/* Atout Pill */}
             <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-1.5">
               <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-stone-500 font-bold">
@@ -858,6 +870,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
                     Victoire de l&apos;Équipe {state.winningTeam === 0 ? 'A' : 'B'} !
                   </h2>
+                  {state.forfeitTeam !== null && (
+                    <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
+                      Forfait après 60 s d&apos;inactivité
+                    </div>
+                  )}
                   <p className="text-sm text-stone-600 mt-1">
                     {state.seats
                       .filter((s) => s.team === state.winningTeam)
@@ -865,7 +882,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                       .join(' & ')}
                   </p>
 
-                  <div className="mt-5 grid grid-cols-2 gap-3">
+                  <div className="mt-4 grid grid-cols-2 gap-3">
                     <div
                       className={`rounded-2xl p-3 border ${
                         state.winningTeam === 0
@@ -897,6 +914,36 @@ export const GameTable: React.FC<GameTableProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {state.eloChanges && state.eloChanges.length > 0 && (
+                    <div className="mt-4 rounded-2xl bg-stone-50 border border-stone-200 p-3 text-left">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-2">
+                        Ajustement Elo
+                      </div>
+                      <div className="space-y-1.5 text-xs">
+                        {state.eloChanges.map((c) => (
+                          <div key={c.seat} className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-stone-800 truncate">
+                              {c.entityName}
+                            </span>
+                            <span className="font-mono shrink-0">
+                              <span className="text-stone-400">{c.eloBefore} → </span>
+                              <strong className="text-stone-900">{c.eloAfter}</strong>{' '}
+                              <span
+                                className={
+                                  c.delta >= 0
+                                    ? 'text-teal-700 font-extrabold'
+                                    : 'text-rose-600 font-extrabold'
+                                }
+                              >
+                                ({c.delta >= 0 ? `+${c.delta}` : c.delta})
+                              </span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <button
                     type="button"

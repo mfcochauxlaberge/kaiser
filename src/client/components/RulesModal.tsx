@@ -92,11 +92,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
           </section>
 
           <section>
-            <h3 className="font-bold text-teal-700 mb-1">5. Temps de jeu et spectateurs</h3>
+            <h3 className="font-bold text-teal-700 mb-1">5. Temps de jeu, compétition et spectateurs</h3>
             <p>
-              Chaque joueur dispose de <strong>60 secondes</strong> pour jouer son tour ; passé ce délai, le serveur joue
-              automatiquement une carte légale. Une fois la partie commencée, tout nouvel arrivant rejoint en mode{' '}
-              <strong>spectateur</strong>.
+              Chaque joueur dispose de <strong>60 secondes</strong> pour jouer son tour ; passé ce délai d&apos;inactivité,
+              son équipe <strong>perd par forfait</strong>. En <strong>mode Compétition</strong>, votre score{' '}
+              <strong>Elo</strong> est ajusté à la fin de chaque partie. Une fois la partie commencée, tout nouvel arrivant
+              rejoint en mode <strong>spectateur</strong>.
             </p>
           </section>
         </div>

@@ -4,20 +4,25 @@ import type { UserProfile } from '../shared/types';
 import { apiMe } from './api';
 import { RulesModal } from './components/RulesModal';
 import { AuthPage } from './pages/AuthPage';
+import { CompetitiveQueue } from './pages/CompetitiveQueue';
 import { GamePage } from './pages/GamePage';
 import { HomePage } from './pages/HomePage';
 
-function parseGameCodeFromPath(pathname: string): string | null {
+function parseRoute(pathname: string): { gameCode: string | null; isQueue: boolean } {
   const match = pathname.match(/^\/partie\/([A-Za-z0-9]+)\/?$/);
-  return match ? match[1].toUpperCase() : null;
+  if (match) return { gameCode: match[1].toUpperCase(), isQueue: false };
+  if (pathname === '/competition' || pathname === '/competition/') {
+    return { gameCode: null, isQueue: true };
+  }
+  return { gameCode: null, isQueue: false };
 }
 
 export const App: React.FC = () => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [gameCode, setGameCode] = useState<string | null>(() =>
-    parseGameCodeFromPath(window.location.pathname)
-  );
+  const initialRoute = parseRoute(window.location.pathname);
+  const [gameCode, setGameCode] = useState<string | null>(initialRoute.gameCode);
+  const [inQueue, setInQueue] = useState<boolean>(initialRoute.isQueue);
   const [rulesOpen, setRulesOpen] = useState(false);
 
   const refreshUser = useCallback(async () => {
@@ -37,23 +42,33 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onPopState = () => {
-      setGameCode(parseGameCodeFromPath(window.location.pathname));
+      const r = parseRoute(window.location.pathname);
+      setGameCode(r.gameCode);
+      setInQueue(r.isQueue);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const openGame = (code: string) => {
+  const openGame = useCallback((code: string) => {
     const upper = code.toUpperCase();
     window.history.pushState({}, '', `/partie/${upper}`);
+    setInQueue(false);
     setGameCode(upper);
-  };
+  }, []);
 
-  const leaveGame = () => {
+  const openCompetitiveQueue = useCallback(() => {
+    window.history.pushState({}, '', '/competition');
+    setGameCode(null);
+    setInQueue(true);
+  }, []);
+
+  const leaveToHome = useCallback(() => {
     window.history.pushState({}, '', '/');
     setGameCode(null);
+    setInQueue(false);
     refreshUser();
-  };
+  }, [refreshUser]);
 
   if (!authChecked) {
     return (
@@ -78,8 +93,14 @@ export const App: React.FC = () => {
         <GamePage
           code={gameCode}
           user={user}
-          onLeavePage={leaveGame}
+          onLeavePage={leaveToHome}
           onOpenRules={() => setRulesOpen(true)}
+        />
+      ) : inQueue ? (
+        <CompetitiveQueue
+          user={user}
+          onMatched={openGame}
+          onCancel={leaveToHome}
         />
       ) : (
         <HomePage
@@ -89,8 +110,10 @@ export const App: React.FC = () => {
             setUser(null);
             window.history.pushState({}, '', '/');
             setGameCode(null);
+            setInQueue(false);
           }}
           onOpenGame={openGame}
+          onOpenCompetitive={openCompetitiveQueue}
           onOpenRules={() => setRulesOpen(true)}
         />
       )}

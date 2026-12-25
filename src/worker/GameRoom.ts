@@ -7,7 +7,9 @@ import {
   type Card,
   type ClientMessage,
   type CompletedTrick,
+  type EloChangeInfo,
   formatCardLabelFr,
+  type GameMode,
   type GameStatus,
   PENALTY_CARD_ID,
   type PublicGameState,
@@ -25,6 +27,7 @@ import {
   type TrickCard,
 } from '../shared/types';
 import { chooseBotBid, chooseBotCard } from './bot';
+import { computeTeamEloUpdates, DEFAULT_ELO, type EloSeatInput } from './elo';
 import type { Env } from './env';
 import {
   computeRoundSummary,
@@ -36,6 +39,7 @@ import {
   nextSeat,
   seatToTeam,
 } from './kaiser';
+import { safeChooseModelBid, safeChooseModelCard, syncAIModelsToD1 } from './models';
 
 interface SocketMeta {
   userId: string;
@@ -46,6 +50,7 @@ interface InternalRoomState {
   initialized: boolean;
   gameId: string;
   code: string;
+  mode: GameMode;
   status: GameStatus;
   hostUserId: string;
   hostUsername: string;
@@ -78,6 +83,8 @@ interface InternalRoomState {
   scores: [number, number];
   roundsHistory: RoundSummary[];
   winningTeam: TeamIndex | null;
+  forfeitTeam: TeamIndex | null;
+  eloChanges: EloChangeInfo[];
   lastActionText: string | null;
   pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'round_end' | null;
   pendingAlarmAt: number | null;
@@ -99,6 +106,8 @@ function createEmptySeats(): [SeatInfo, SeatInfo, SeatInfo, SeatInfo] {
     username: null,
     isBot: false,
     botLevel: null,
+    modelId: null,
+    elo: null,
     connected: false,
   })) as [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
 }
@@ -114,9 +123,13 @@ export class GameRoom extends DurableObject<Env> {
     if (this.room) return this.room;
     const stored = await this.ctx.storage.get<InternalRoomState>('room');
     if (stored) {
-      // Backwards-compatible default for rooms created before tricksHistory existed
-      if (!Array.isArray(stored.tricksHistory)) {
-        stored.tricksHistory = [];
+      if (!Array.isArray(stored.tricksHistory)) stored.tricksHistory = [];
+      if (!stored.mode) stored.mode = 'casual';
+      if (stored.forfeitTeam === undefined) stored.forfeitTeam = null;
+      if (!Array.isArray(stored.eloChanges)) stored.eloChanges = [];
+      for (const s of stored.seats) {
+        if (s.modelId === undefined) s.modelId = null;
+        if (s.elo === undefined) s.elo = null;
       }
       this.room = stored;
     }
@@ -147,12 +160,15 @@ export class GameRoom extends DurableObject<Env> {
         username: body.hostUsername,
         isBot: false,
         botLevel: null,
+        modelId: null,
+        elo: null,
         connected: false,
       };
       this.room = {
         initialized: true,
         gameId: body.gameId,
         code: body.code,
+        mode: 'casual',
         status: 'waiting',
         hostUserId: body.hostUserId,
         hostUsername: body.hostUsername,
@@ -178,6 +194,8 @@ export class GameRoom extends DurableObject<Env> {
         scores: [0, 0],
         roundsHistory: [],
         winningTeam: null,
+        forfeitTeam: null,
+        eloChanges: [],
         lastActionText: `${body.hostUsername} a créé la partie.`,
         pendingAlarmKind: null,
         pendingAlarmAt: null,
@@ -185,6 +203,79 @@ export class GameRoom extends DurableObject<Env> {
       };
       await this.saveRoom();
       await this.syncPlayersToD1();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/init-competitive' && request.method === 'POST') {
+      const body = (await request.json()) as {
+        gameId: string;
+        code: string;
+        hostUserId: string;
+        hostUsername: string;
+        seats: Array<{
+          seat: SeatIndex;
+          userId: string | null;
+          username: string;
+          isBot: boolean;
+          modelId: string | null;
+          elo: number;
+        }>;
+      };
+
+      const seats = createEmptySeats();
+      for (const s of body.seats) {
+        seats[s.seat] = {
+          seat: s.seat,
+          team: seatToTeam(s.seat),
+          occupied: true,
+          userId: s.userId,
+          username: s.username,
+          isBot: s.isBot,
+          botLevel: null,
+          modelId: s.modelId,
+          elo: s.elo,
+          connected: s.isBot,
+        };
+      }
+
+      this.room = {
+        initialized: true,
+        gameId: body.gameId,
+        code: body.code,
+        mode: 'competitive',
+        status: 'waiting',
+        hostUserId: body.hostUserId,
+        hostUsername: body.hostUsername,
+        seats,
+        roundNumber: 0,
+        phase: null,
+        dealerSeat: 0,
+        turnSeat: null,
+        turnDeadline: null,
+        hands: [[], [], [], []],
+        bids: [],
+        highestBid: null,
+        trumpSuit: null,
+        noTrump: false,
+        currentTrick: [],
+        lastTrick: null,
+        tricksHistory: [],
+        playedCards: [],
+        trickNumber: 0,
+        tricksWon: [0, 0],
+        capturedFiveHeartsTeam: null,
+        capturedThreeSpadesTeam: null,
+        scores: [0, 0],
+        roundsHistory: [],
+        winningTeam: null,
+        forfeitTeam: null,
+        eloChanges: [],
+        lastActionText: 'Partie compétitive trouvée — bonne chance !',
+        pendingAlarmKind: null,
+        pendingAlarmAt: null,
+        userBidStats: {},
+      };
+      await this.startGame();
       return Response.json({ ok: true });
     }
 
@@ -285,6 +376,53 @@ export class GameRoom extends DurableObject<Env> {
       if (seat === null) return;
       const seatInfo = room.seats[seat];
       const isTimeout = kind === 'human_timeout';
+
+      // After 60s of inactivity, the inactive player's team forfeits!
+      if (isTimeout) {
+        await this.applyForfeit(seat);
+        return;
+      }
+
+      // AI Model from models/ folder (competitive mode)
+      if (seatInfo.modelId) {
+        if (room.phase === 'bidding') {
+          const decision = safeChooseModelBid(seatInfo.modelId, {
+            seat,
+            dealerSeat: room.dealerSeat,
+            bids: room.bids,
+            highestBid: room.highestBid,
+            hand: room.hands[seat],
+            scores: room.scores,
+            roundNumber: room.roundNumber,
+            targetScore: TARGET_SCORE,
+          });
+          await this.applyBid(seat, decision.pass, decision.amount, false, false);
+        } else if (room.phase === 'playing') {
+          const legalCardIds = getLegalCardIds(room.hands[seat], room.currentTrick);
+          const cardId = safeChooseModelCard(seatInfo.modelId, {
+            seat,
+            dealerSeat: room.dealerSeat,
+            bidderSeat: room.highestBid ? room.highestBid.seat : room.dealerSeat,
+            bidAmount: room.highestBid ? room.highestBid.amount : 1,
+            hand: room.hands[seat],
+            legalCardIds,
+            trumpSuit: room.trumpSuit,
+            currentTrick: room.currentTrick,
+            trickNumber: room.trickNumber,
+            tricksWon: room.tricksWon,
+            tricksHistory: room.tricksHistory,
+            playedCards: room.playedCards,
+            scores: room.scores,
+            roundNumber: room.roundNumber,
+            targetScore: TARGET_SCORE,
+            capturedBonusTeam: room.capturedFiveHeartsTeam,
+            capturedPenaltyTeam: room.capturedThreeSpadesTeam,
+          });
+          await this.applyPlayCard(seat, cardId, false);
+        }
+        return;
+      }
+
       const botLevel: BotLevel = seatInfo.isBot && seatInfo.botLevel ? seatInfo.botLevel : 'good';
 
       if (room.phase === 'bidding') {
@@ -296,7 +434,7 @@ export class GameRoom extends DurableObject<Env> {
           hand: room.hands[seat],
           highestBid: room.highestBid,
         });
-        await this.applyBid(seat, decision.pass, decision.amount, false, isTimeout);
+        await this.applyBid(seat, decision.pass, decision.amount, false, false);
       } else if (room.phase === 'playing') {
         const card = chooseBotCard(botLevel, {
           seat,
@@ -308,7 +446,7 @@ export class GameRoom extends DurableObject<Env> {
           playedCards: room.playedCards,
           bidderSeat: room.highestBid ? room.highestBid.seat : room.dealerSeat,
         });
-        await this.applyPlayCard(seat, card.id, isTimeout);
+        await this.applyPlayCard(seat, card.id, false);
       }
     }
   }
@@ -349,6 +487,8 @@ export class GameRoom extends DurableObject<Env> {
           username: meta.username,
           isBot: false,
           botLevel: null,
+          modelId: null,
+          elo: null,
           connected: true,
         };
         room.lastActionText = `${meta.username} s'est assis au siège ${msg.seat + 1}.`;
@@ -403,6 +543,8 @@ export class GameRoom extends DurableObject<Env> {
           username: botName,
           isBot: true,
           botLevel: msg.level,
+          modelId: null,
+          elo: null,
           connected: true,
         };
         room.lastActionText = `${botName} (${BOT_LEVEL_LABELS_FR[msg.level]}) ajouté au siège ${msg.seat + 1}.`;
@@ -431,6 +573,8 @@ export class GameRoom extends DurableObject<Env> {
           username: null,
           isBot: false,
           botLevel: null,
+          modelId: null,
+          elo: null,
           connected: false,
         };
         room.lastActionText = `${oldName} retiré du salon.`;
@@ -735,6 +879,7 @@ export class GameRoom extends DurableObject<Env> {
 
     if (winningTeam !== null) {
       room.winningTeam = winningTeam;
+      room.forfeitTeam = null;
       room.status = 'finished';
       room.phase = 'game_over';
       room.turnSeat = null;
@@ -743,7 +888,7 @@ export class GameRoom extends DurableObject<Env> {
       room.pendingAlarmAt = null;
       room.lastActionText = `Partie terminée ! L'Équipe ${winningTeam === 0 ? 'A (Nord/Sud)' : 'B (Est/Ouest)'} gagne ${newScores[0]} à ${newScores[1]} !`;
 
-      await this.persistGameFinishToD1(winningTeam);
+      await this.persistGameFinishToD1(winningTeam, null);
       await this.saveRoom();
       this.broadcastState();
       return;
@@ -760,6 +905,27 @@ export class GameRoom extends DurableObject<Env> {
     room.pendingAlarmKind = 'round_end';
     room.pendingAlarmAt = nextRoundAt;
     await this.ctx.storage.setAlarm(nextRoundAt);
+    await this.saveRoom();
+    this.broadcastState();
+  }
+
+  private async applyForfeit(inactiveSeat: SeatIndex): Promise<void> {
+    const room = this.room!;
+    const forfeitTeam = seatToTeam(inactiveSeat);
+    const winningTeam = (1 - forfeitTeam) as TeamIndex;
+    const playerName = room.seats[inactiveSeat].username ?? `Siège ${inactiveSeat + 1}`;
+
+    room.forfeitTeam = forfeitTeam;
+    room.winningTeam = winningTeam;
+    room.status = 'finished';
+    room.phase = 'game_over';
+    room.turnSeat = null;
+    room.turnDeadline = null;
+    room.pendingAlarmKind = null;
+    room.pendingAlarmAt = null;
+    room.lastActionText = `⏱️ Forfait ! ${playerName} n'a pas joué en 60 secondes — l'Équipe ${winningTeam === 0 ? 'A (Nord/Sud)' : 'B (Est/Ouest)'} gagne !`;
+
+    await this.persistGameFinishToD1(winningTeam, forfeitTeam);
     await this.saveRoom();
     this.broadcastState();
   }
@@ -840,6 +1006,7 @@ export class GameRoom extends DurableObject<Env> {
     return {
       gameId: room.gameId,
       code: room.code,
+      mode: room.mode ?? 'casual',
       status: room.status,
       hostUserId: room.hostUserId,
       targetScore: TARGET_SCORE,
@@ -866,6 +1033,8 @@ export class GameRoom extends DurableObject<Env> {
       scores: room.scores,
       roundsHistory: room.roundsHistory,
       winningTeam: room.winningTeam,
+      forfeitTeam: room.forfeitTeam ?? null,
+      eloChanges: room.eloChanges ?? [],
       mySeat,
       isSpectator,
       myHand,
@@ -916,8 +1085,8 @@ export class GameRoom extends DurableObject<Env> {
       if (s.occupied && s.username) {
         stmts.push(
           this.env.DB.prepare(
-            `INSERT INTO game_players (game_id, seat, user_id, username, is_bot, bot_level, team)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO game_players (game_id, seat, user_id, username, is_bot, bot_level, model_id, team)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
           ).bind(
             room.gameId,
             s.seat,
@@ -925,6 +1094,7 @@ export class GameRoom extends DurableObject<Env> {
             s.username,
             s.isBot ? 1 : 0,
             s.botLevel,
+            s.modelId ?? null,
             s.team
           )
         );
@@ -968,17 +1138,21 @@ export class GameRoom extends DurableObject<Env> {
     ]);
   }
 
-  private async persistGameFinishToD1(winningTeam: TeamIndex): Promise<void> {
+  private async persistGameFinishToD1(
+    winningTeam: TeamIndex,
+    forfeitTeam: TeamIndex | null
+  ): Promise<void> {
     const room = this.room!;
     const now = Date.now();
     const stmts: D1PreparedStatement[] = [
       this.env.DB.prepare(
         `UPDATE games
-         SET status = 'finished', winning_team = ?, team0_score = ?, team1_score = ?,
+         SET status = 'finished', winning_team = ?, forfeit_team = ?, team0_score = ?, team1_score = ?,
              rounds_played = ?, finished_at = ?
          WHERE id = ?`
       ).bind(
         winningTeam,
+        forfeitTeam,
         room.scores[0],
         room.scores[1],
         room.roundNumber,
@@ -1005,6 +1179,96 @@ export class GameRoom extends DurableObject<Env> {
              WHERE id = ?`
           ).bind(won, lost, teamScore, bidStats.bidsWon, bidStats.bidsMade, s.userId)
         );
+      }
+    }
+
+    // Competitive Elo updates for both humans and AI models
+    if (room.mode === 'competitive') {
+      await syncAIModelsToD1(this.env);
+
+      // Load fresh Elo values from D1
+      const eloInputs: EloSeatInput[] = [];
+      for (const s of room.seats) {
+        if (!s.isBot && s.userId) {
+          const row = (await this.env.DB.prepare('SELECT elo FROM users WHERE id = ?')
+            .bind(s.userId)
+            .first()) as { elo?: number } | null;
+          eloInputs.push({
+            seat: s.seat,
+            team: s.team,
+            entityType: 'user',
+            entityId: s.userId,
+            entityName: s.username ?? 'Joueur',
+            elo: Number(row?.elo ?? s.elo ?? DEFAULT_ELO),
+          });
+        } else if (s.modelId) {
+          const row = (await this.env.DB.prepare('SELECT elo, name FROM ai_models WHERE id = ?')
+            .bind(s.modelId)
+            .first()) as { elo?: number; name?: string } | null;
+          eloInputs.push({
+            seat: s.seat,
+            team: s.team,
+            entityType: 'ai',
+            entityId: s.modelId,
+            entityName: s.username ?? row?.name ?? s.modelId,
+            elo: Number(row?.elo ?? s.elo ?? DEFAULT_ELO),
+          });
+        }
+      }
+
+      if (eloInputs.length === 4) {
+        const { seatResults, entityUpdates } = computeTeamEloUpdates(eloInputs, winningTeam);
+
+        room.eloChanges = seatResults.map((r) => ({
+          seat: r.seat,
+          entityType: r.entityType,
+          entityId: r.entityId,
+          entityName: r.entityName,
+          eloBefore: r.eloBefore,
+          eloAfter: r.eloAfter,
+          delta: r.delta,
+        }));
+
+        for (const r of seatResults) {
+          stmts.push(
+            this.env.DB.prepare(
+              `INSERT INTO elo_history (game_id, entity_type, entity_id, entity_name, seat, elo_before, elo_after, delta, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            ).bind(
+              room.gameId,
+              r.entityType,
+              r.entityId,
+              r.entityName,
+              r.seat,
+              r.eloBefore,
+              r.eloAfter,
+              r.delta,
+              now
+            )
+          );
+        }
+
+        for (const u of entityUpdates) {
+          const wonInc = u.won ? 1 : 0;
+          const lostInc = u.won ? 0 : 1;
+          if (u.entityType === 'user') {
+            stmts.push(
+              this.env.DB.prepare(
+                `UPDATE users
+                 SET elo = ?, ranked_played = ranked_played + 1, ranked_won = ranked_won + ?, ranked_lost = ranked_lost + ?
+                 WHERE id = ?`
+              ).bind(u.eloAfter, wonInc, lostInc, u.entityId)
+            );
+          } else {
+            stmts.push(
+              this.env.DB.prepare(
+                `UPDATE ai_models
+                 SET elo = ?, games_played = games_played + 1, games_won = games_won + ?, games_lost = games_lost + ?
+                 WHERE id = ?`
+              ).bind(u.eloAfter, wonInc, lostInc, u.entityId)
+            );
+          }
+        }
       }
     }
 

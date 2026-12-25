@@ -1,4 +1,4 @@
-import type { GameListItem, UserProfile } from '../shared/types';
+import type { GameListItem, LeaderboardEntry, UserProfile } from '../shared/types';
 
 const TOKEN_KEY = 'kaiser_auth_token';
 
@@ -74,6 +74,17 @@ export async function apiLogout(): Promise<void> {
 
 export async function apiGetUsers(): Promise<{ users: UserProfile[] }> {
   return apiFetch('/api/users');
+}
+
+export async function apiGetLeaderboard(): Promise<{ entries: LeaderboardEntry[] }> {
+  return apiFetch('/api/leaderboard');
+}
+
+export function buildMatchmakingWsUrl(): string {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const token = getStoredToken();
+  const q = token ? `?token=${encodeURIComponent(token)}` : '';
+  return `${proto}//${window.location.host}/api/matchmaking/ws${q}`;
 }
 
 export async function apiCreateGame(): Promise<{ id: string; code: string }> {

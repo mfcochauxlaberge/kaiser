@@ -1,4 +1,12 @@
-import type { BotLevel, GameListItem, GameStatus, SeatIndex, TeamIndex } from '../shared/types';
+import type {
+  BotLevel,
+  GameListItem,
+  GameMode,
+  GameStatus,
+  LeaderboardEntry,
+  SeatIndex,
+  TeamIndex,
+} from '../shared/types';
 import {
   createSession,
   deleteSession,
@@ -11,8 +19,10 @@ import {
   verifyPassword,
 } from './auth';
 import type { Env } from './env';
+import { syncAIModelsToD1 } from './models';
 
 export { GameRoom } from './GameRoom';
+export { Matchmaker } from './Matchmaker';
 
 function json(data: unknown, status = 200, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
@@ -153,13 +163,76 @@ export default {
       // ===== USERS / LEADERBOARD =====
       if (pathname === '/api/users' && request.method === 'GET') {
         const { results } = await env.DB.prepare(
-          `SELECT id, username, games_played, games_won, games_lost, total_points, bids_won, bids_made, created_at
+          `SELECT id, username, elo, ranked_played, ranked_won, ranked_lost,
+                  games_played, games_won, games_lost, total_points, bids_won, bids_made, created_at
            FROM users
-           ORDER BY games_won DESC, total_points DESC, username ASC
+           ORDER BY elo DESC, games_won DESC, total_points DESC, username ASC
            LIMIT 50`
         ).all();
         const users = (results ?? []).map((r) => mapUserRow(r as Record<string, unknown>));
         return json({ users });
+      }
+
+      if (pathname === '/api/leaderboard' && request.method === 'GET') {
+        await syncAIModelsToD1(env);
+
+        const [{ results: userRows }, { results: aiRows }] = await Promise.all([
+          env.DB.prepare(
+            `SELECT id, username, elo, ranked_played, ranked_won, ranked_lost
+             FROM users
+             ORDER BY elo DESC, ranked_won DESC`
+          ).all(),
+          env.DB.prepare(
+            `SELECT id, name, description, elo, games_played, games_won, games_lost
+             FROM ai_models
+             ORDER BY elo DESC, games_won DESC`
+          ).all(),
+        ]);
+
+        const entries: LeaderboardEntry[] = [];
+        for (const r of (userRows ?? []) as Array<Record<string, unknown>>) {
+          entries.push({
+            id: String(r.id),
+            name: String(r.username),
+            type: 'user',
+            elo: Number(r.elo ?? 1200),
+            rankedPlayed: Number(r.ranked_played ?? 0),
+            rankedWon: Number(r.ranked_won ?? 0),
+            rankedLost: Number(r.ranked_lost ?? 0),
+          });
+        }
+        for (const r of (aiRows ?? []) as Array<Record<string, unknown>>) {
+          entries.push({
+            id: String(r.id),
+            name: String(r.name),
+            type: 'ai',
+            description: String(r.description ?? ''),
+            elo: Number(r.elo ?? 1200),
+            rankedPlayed: Number(r.games_played ?? 0),
+            rankedWon: Number(r.games_won ?? 0),
+            rankedLost: Number(r.games_lost ?? 0),
+          });
+        }
+
+        entries.sort(
+          (a, b) => b.elo - a.elo || b.rankedWon - a.rankedWon || a.name.localeCompare(b.name)
+        );
+        return json({ entries });
+      }
+
+      // ===== COMPETITIVE MATCHMAKING WS =====
+      if (pathname === '/api/matchmaking/ws') {
+        const user = await getAuthenticatedUser(env, request);
+        if (!user) {
+          return json({ error: 'Connexion requise pour le mode compétition.' }, 401);
+        }
+        const doId = env.MATCHMAKER.idFromName('global');
+        const stub = env.MATCHMAKER.get(doId);
+        const headers = new Headers(request.headers);
+        headers.set('X-User-Id', user.id);
+        headers.set('X-Username', user.username);
+        headers.set('X-User-Elo', String(user.elo));
+        return stub.fetch(new Request(request, { headers }));
       }
 
       // ===== GAMES =====
@@ -253,6 +326,7 @@ export default {
             games.push({
               id: gid,
               code: String(g.code),
+              mode: (String(g.mode ?? 'casual') as GameMode),
               status: String(g.status) as GameStatus,
               hostUsername: String(g.host_username),
               team0Score: Number(g.team0_score ?? 0),
