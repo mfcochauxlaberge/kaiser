@@ -133,6 +133,7 @@ export interface PublicGameState {
   winningTeam: TeamIndex | null;
   forfeitTeam: TeamIndex | null;
   eloChanges: EloChangeInfo[];
+  readyForNextRoundSeats: SeatIndex[];
   // Viewer-specific
   mySeat: SeatIndex | null;
   isSpectator: boolean;
@@ -213,6 +214,7 @@ export type ClientMessage =
   | { type: 'start_game' }
   | { type: 'bid'; pass: boolean; amount?: number; noTrump?: boolean }
   | { type: 'play_card'; cardId: string }
+  | { type: 'ready_next_round' }
   | { type: 'ping' };
 
 // Server -> Client WebSocket messages
@@ -223,6 +225,8 @@ export type ServerMessage =
 
 export const TARGET_SCORE = 40;
 export const TURN_TIMEOUT_MS = 60_000;
+export const COMPETITIVE_TURN_TIMEOUT_MS = 120_000;
+export const ROUND_END_TIMEOUT_MS = 30_000;
 
 export const SUIT_NAMES_FR: Record<Suit, string> = {
   FR: 'Rouge',

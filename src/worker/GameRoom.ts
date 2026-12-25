@@ -6,6 +6,7 @@ import {
   type BotLevel,
   type Card,
   type ClientMessage,
+  COMPETITIVE_TURN_TIMEOUT_MS,
   type CompletedTrick,
   type EloChangeInfo,
   formatCardLabelFr,
@@ -13,6 +14,7 @@ import {
   type GameStatus,
   PENALTY_CARD_ID,
   type PublicGameState,
+  ROUND_END_TIMEOUT_MS,
   type RoundPhase,
   type RoundSummary,
   type SeatIndex,
@@ -85,6 +87,7 @@ interface InternalRoomState {
   winningTeam: TeamIndex | null;
   forfeitTeam: TeamIndex | null;
   eloChanges: EloChangeInfo[];
+  readyForNextRoundSeats: SeatIndex[];
   lastActionText: string | null;
   pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'round_end' | null;
   pendingAlarmAt: number | null;
@@ -127,6 +130,7 @@ export class GameRoom extends DurableObject<Env> {
       if (!stored.mode) stored.mode = 'casual';
       if (stored.forfeitTeam === undefined) stored.forfeitTeam = null;
       if (!Array.isArray(stored.eloChanges)) stored.eloChanges = [];
+      if (!Array.isArray(stored.readyForNextRoundSeats)) stored.readyForNextRoundSeats = [];
       for (const s of stored.seats) {
         if (s.modelId === undefined) s.modelId = null;
         if (s.elo === undefined) s.elo = null;
@@ -196,6 +200,7 @@ export class GameRoom extends DurableObject<Env> {
         winningTeam: null,
         forfeitTeam: null,
         eloChanges: [],
+        readyForNextRoundSeats: [],
         lastActionText: `${body.hostUsername} a créé la partie.`,
         pendingAlarmKind: null,
         pendingAlarmAt: null,
@@ -270,6 +275,7 @@ export class GameRoom extends DurableObject<Env> {
         winningTeam: null,
         forfeitTeam: null,
         eloChanges: [],
+        readyForNextRoundSeats: [],
         lastActionText: 'Partie compétitive trouvée — bonne chance !',
         pendingAlarmKind: null,
         pendingAlarmAt: null,
@@ -616,6 +622,27 @@ export class GameRoom extends DurableObject<Env> {
     }
 
     const mySeat = mySeatInfo.seat;
+
+    if (msg.type === 'ready_next_round') {
+      if (room.phase !== 'round_end') {
+        return;
+      }
+      if (!room.readyForNextRoundSeats.includes(mySeat)) {
+        room.readyForNextRoundSeats.push(mySeat);
+      }
+      const humanSeats = room.seats.filter((s) => !s.isBot && s.occupied).map((s) => s.seat);
+      const allHumansReady = humanSeats.every((s) => room.readyForNextRoundSeats.includes(s));
+      if (allHumansReady) {
+        room.pendingAlarmKind = null;
+        room.pendingAlarmAt = null;
+        await this.startNextRound();
+      } else {
+        await this.saveRoom();
+        this.broadcastState();
+      }
+      return;
+    }
+
     if (room.turnSeat !== mySeat) {
       this.sendError(ws, 'Ce n’est pas votre tour.');
       return;
@@ -693,6 +720,7 @@ export class GameRoom extends DurableObject<Env> {
     room.tricksWon = [0, 0];
     room.capturedFiveHeartsTeam = null;
     room.capturedThreeSpadesTeam = null;
+    room.readyForNextRoundSeats = [];
     room.phase = 'bidding';
     room.turnSeat = nextSeat(room.dealerSeat);
     room.lastActionText = `Ronde ${room.roundNumber} — Enchères ouvertes !`;
@@ -826,7 +854,7 @@ export class GameRoom extends DurableObject<Env> {
     room.turnDeadline = null;
     room.lastActionText = `${winnerName} remporte la levée #${room.trickNumber} !`;
 
-    const pauseAt = Date.now() + 1600;
+    const pauseAt = Date.now() + 1900;
     room.pendingAlarmKind = 'trick_end';
     room.pendingAlarmAt = pauseAt;
     await this.ctx.storage.setAlarm(pauseAt);
@@ -896,12 +924,16 @@ export class GameRoom extends DurableObject<Env> {
 
     room.phase = 'round_end';
     room.turnSeat = null;
-    room.turnDeadline = null;
+    // Bots are automatically ready; humans click "Manche suivante" or wait up to 30s (no forfeit)
+    room.readyForNextRoundSeats = room.seats.filter((s) => s.isBot).map((s) => s.seat);
     room.lastActionText = summary.bidSucceeded
       ? `Contrat réussi ! Pointage : Éq. A ${newScores[0]} — Éq. B ${newScores[1]}`
       : `Contrat chuté ! Pointage : Éq. A ${newScores[0]} — Éq. B ${newScores[1]}`;
 
-    const nextRoundAt = Date.now() + 3400;
+    const hasHumans = room.seats.some((s) => !s.isBot && s.occupied);
+    const waitMs = hasHumans ? ROUND_END_TIMEOUT_MS : 3400;
+    const nextRoundAt = Date.now() + waitMs;
+    room.turnDeadline = nextRoundAt;
     room.pendingAlarmKind = 'round_end';
     room.pendingAlarmAt = nextRoundAt;
     await this.ctx.storage.setAlarm(nextRoundAt);
@@ -914,6 +946,9 @@ export class GameRoom extends DurableObject<Env> {
     const forfeitTeam = seatToTeam(inactiveSeat);
     const winningTeam = (1 - forfeitTeam) as TeamIndex;
     const playerName = room.seats[inactiveSeat].username ?? `Siège ${inactiveSeat + 1}`;
+    const timeoutSec = Math.round(
+      (room.mode === 'competitive' ? COMPETITIVE_TURN_TIMEOUT_MS : TURN_TIMEOUT_MS) / 1000
+    );
 
     room.forfeitTeam = forfeitTeam;
     room.winningTeam = winningTeam;
@@ -923,7 +958,7 @@ export class GameRoom extends DurableObject<Env> {
     room.turnDeadline = null;
     room.pendingAlarmKind = null;
     room.pendingAlarmAt = null;
-    room.lastActionText = `⏱️ Forfait ! ${playerName} n'a pas joué en 60 secondes — l'Équipe ${winningTeam === 0 ? 'A (Nord/Sud)' : 'B (Est/Ouest)'} gagne !`;
+    room.lastActionText = `⏱️ Forfait ! ${playerName} n'a pas joué en ${timeoutSec} secondes — l'Équipe ${winningTeam === 0 ? 'A (Nord/Sud)' : 'B (Est/Ouest)'} gagne !`;
 
     await this.persistGameFinishToD1(winningTeam, forfeitTeam);
     await this.saveRoom();
@@ -935,15 +970,17 @@ export class GameRoom extends DurableObject<Env> {
     if (room.turnSeat === null) return;
     const seatInfo = room.seats[room.turnSeat];
     const now = Date.now();
+    const timeoutMs =
+      room.mode === 'competitive' ? COMPETITIVE_TURN_TIMEOUT_MS : TURN_TIMEOUT_MS;
 
     if (seatInfo.isBot) {
       const delay = 850;
-      room.turnDeadline = now + TURN_TIMEOUT_MS;
+      room.turnDeadline = now + timeoutMs;
       room.pendingAlarmKind = 'bot_turn';
       room.pendingAlarmAt = now + delay;
       await this.ctx.storage.setAlarm(now + delay);
     } else {
-      const deadline = now + TURN_TIMEOUT_MS;
+      const deadline = now + timeoutMs;
       room.turnDeadline = deadline;
       room.pendingAlarmKind = 'human_timeout';
       room.pendingAlarmAt = deadline;
@@ -1035,6 +1072,7 @@ export class GameRoom extends DurableObject<Env> {
       winningTeam: room.winningTeam,
       forfeitTeam: room.forfeitTeam ?? null,
       eloChanges: room.eloChanges ?? [],
+      readyForNextRoundSeats: room.readyForNextRoundSeats ?? [],
       mySeat,
       isSpectator,
       myHand,

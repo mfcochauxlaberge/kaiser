@@ -50,6 +50,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [sidebarTab, setSidebarTab] = useState<'scores' | 'tricks'>('scores');
   const [mobileDrawerTab, setMobileDrawerTab] = useState<'scores' | 'tricks' | null>(null);
+  const [collectingTrick, setCollectingTrick] = useState(false);
 
   useEffect(() => {
     setClockOffset(state.serverNow - Date.now());
@@ -59,6 +60,16 @@ export const GameTable: React.FC<GameTableProps> = ({
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
+
+  // Trigger smooth card-sweep animation toward the trick winner after a brief pause to see all 4 cards
+  useEffect(() => {
+    if (state.phase === 'trick_end' && state.lastTrick) {
+      setCollectingTrick(false);
+      const t = window.setTimeout(() => setCollectingTrick(true), 650);
+      return () => window.clearTimeout(t);
+    }
+    setCollectingTrick(false);
+  }, [state.phase, state.roundNumber, state.trickNumber]);
 
   const remainingSeconds = useMemo(() => {
     if (!state.turnDeadline || state.status !== 'playing') return null;
@@ -117,6 +128,30 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   const trickWinnerDuringPause =
     state.phase === 'trick_end' && state.lastTrick ? state.lastTrick.winnerSeat : null;
+
+  const trickWinnerName =
+    trickWinnerDuringPause !== null
+      ? (state.seats[trickWinnerDuringPause]?.username ?? `Siège ${trickWinnerDuringPause + 1}`)
+      : null;
+
+  const trickSweepTransform = useMemo(() => {
+    if (!collectingTrick || trickWinnerDuringPause === null) return undefined;
+    if (trickWinnerDuringPause === topSeat) return 'translateY(-150px) scale(0.68)';
+    if (trickWinnerDuringPause === bottomSeat) return 'translateY(150px) scale(0.68)';
+    if (trickWinnerDuringPause === leftSeat) return 'translateX(-150px) scale(0.68)';
+    if (trickWinnerDuringPause === rightSeat) return 'translateX(150px) scale(0.68)';
+    return undefined;
+  }, [collectingTrick, trickWinnerDuringPause, topSeat, bottomSeat, leftSeat, rightSeat]);
+
+  const humanSeats = useMemo(
+    () => state.seats.filter((s) => !s.isBot && s.occupied).map((s) => s.seat),
+    [state.seats]
+  );
+  const readyHumanCount = humanSeats.filter((s) =>
+    (state.readyForNextRoundSeats ?? []).includes(s)
+  ).length;
+  const amIReadyForNextRound =
+    state.mySeat !== null && (state.readyForNextRoundSeats ?? []).includes(state.mySeat);
 
   const latestRound =
     state.roundsHistory.length > 0 ? state.roundsHistory[state.roundsHistory.length - 1] : null;
@@ -709,55 +744,72 @@ export const GameTable: React.FC<GameTableProps> = ({
 
             {/* Center Trick Zone — ALL 4 CARDS anchored strictly to the exact midpoint */}
             <div className="absolute inset-0 flex items-center justify-center">
-              {/* Top seat played card */}
-              {getTrickCardForSeat(topSeat) && (
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -mt-[54px] sm:-mt-[66px] z-10">
-                  <div className="animate-card-in">
-                    <PlayingCard
-                      card={getTrickCardForSeat(topSeat)!}
-                      size="sm"
-                      highlighted={trickWinnerDuringPause === topSeat}
-                    />
+              {/* Animated group of 4 played cards — smoothly glides toward the trick winner! */}
+              <div
+                style={{
+                  transform: trickSweepTransform,
+                  opacity: collectingTrick && trickWinnerDuringPause !== null ? 0 : 1,
+                }}
+                className="absolute inset-0 transition-all duration-700 ease-in-out pointer-events-none"
+              >
+                {/* Top seat played card */}
+                {getTrickCardForSeat(topSeat) && (
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -mt-[54px] sm:-mt-[66px] z-10">
+                    <div className="animate-card-in">
+                      <PlayingCard
+                        card={getTrickCardForSeat(topSeat)!}
+                        size="sm"
+                        highlighted={trickWinnerDuringPause === topSeat}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Bottom seat played card */}
-              {getTrickCardForSeat(bottomSeat) && (
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 mt-[54px] sm:mt-[66px] z-10">
-                  <div className="animate-card-in">
-                    <PlayingCard
-                      card={getTrickCardForSeat(bottomSeat)!}
-                      size="sm"
-                      highlighted={trickWinnerDuringPause === bottomSeat}
-                    />
+                {/* Bottom seat played card */}
+                {getTrickCardForSeat(bottomSeat) && (
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 mt-[54px] sm:mt-[66px] z-10">
+                    <div className="animate-card-in">
+                      <PlayingCard
+                        card={getTrickCardForSeat(bottomSeat)!}
+                        size="sm"
+                        highlighted={trickWinnerDuringPause === bottomSeat}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Left (Ouest) played card — fixed offset from CENTER */}
-              {getTrickCardForSeat(leftSeat) && (
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -ml-[58px] sm:-ml-[74px] z-10">
-                  <div className="animate-card-in">
-                    <PlayingCard
-                      card={getTrickCardForSeat(leftSeat)!}
-                      size="sm"
-                      highlighted={trickWinnerDuringPause === leftSeat}
-                    />
+                {/* Left (Ouest) played card — fixed offset from CENTER */}
+                {getTrickCardForSeat(leftSeat) && (
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -ml-[58px] sm:-ml-[74px] z-10">
+                    <div className="animate-card-in">
+                      <PlayingCard
+                        card={getTrickCardForSeat(leftSeat)!}
+                        size="sm"
+                        highlighted={trickWinnerDuringPause === leftSeat}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* Right (Est) played card — fixed offset from CENTER */}
-              {getTrickCardForSeat(rightSeat) && (
-                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ml-[58px] sm:ml-[74px] z-10">
-                  <div className="animate-card-in">
-                    <PlayingCard
-                      card={getTrickCardForSeat(rightSeat)!}
-                      size="sm"
-                      highlighted={trickWinnerDuringPause === rightSeat}
-                    />
+                {/* Right (Est) played card — fixed offset from CENTER */}
+                {getTrickCardForSeat(rightSeat) && (
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ml-[58px] sm:ml-[74px] z-10">
+                    <div className="animate-card-in">
+                      <PlayingCard
+                        card={getTrickCardForSeat(rightSeat)!}
+                        size="sm"
+                        highlighted={trickWinnerDuringPause === rightSeat}
+                      />
+                    </div>
                   </div>
+                )}
+              </div>
+
+              {/* Crisp floating winner badge while cards sweep to the winner */}
+              {trickWinnerName && (
+                <div className="z-20 pointer-events-none animate-card-in rounded-full bg-amber-100/95 border border-amber-300 px-3.5 py-1.5 shadow-md flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+                  <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                  {trickWinnerName} remporte la levée !
                 </div>
               )}
 
@@ -854,9 +906,38 @@ export const GameTable: React.FC<GameTableProps> = ({
                       </div>
                     </div>
                   </div>
-                  <p className="mt-3 text-xs text-stone-500">
-                    Distribution de la prochaine manche...
-                  </p>
+                  <div className="mt-4 flex flex-col items-center gap-2.5">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-900">
+                      <Clock className="w-3.5 h-3.5 text-amber-600" />
+                      Prochaine manche dans{' '}
+                      <span className="font-mono">{remainingSeconds ?? 30}s</span>
+                    </div>
+
+                    {!state.isSpectator && (
+                      <button
+                        type="button"
+                        disabled={amIReadyForNextRound}
+                        onClick={() => onSend({ type: 'ready_next_round' })}
+                        className="w-full rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:bg-teal-100 disabled:text-teal-800 disabled:cursor-default text-white font-extrabold py-2.5 px-4 text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        {amIReadyForNextRound ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            Prêt ! En attente ({readyHumanCount}/{humanSeats.length})
+                          </>
+                        ) : (
+                          <>
+                            Manche suivante
+                            {humanSeats.length > 1 && (
+                              <span className="text-xs font-semibold opacity-85">
+                                ({readyHumanCount}/{humanSeats.length} prêts)
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -871,7 +952,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </h2>
                   {state.forfeitTeam !== null && (
                     <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
-                      Forfait après 60 s d&apos;inactivité
+                      Forfait après {state.mode === 'competitive' ? '120' : '60'} s d&apos;inactivité
                     </div>
                   )}
                   <p className="text-sm text-stone-600 mt-1">
