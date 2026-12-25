@@ -638,7 +638,7 @@ export function decideBid(ctx: ModelBidContext): ModelBidDecision {
 
 export const claudeOpus55Med2512: AIModel = {
   id: 'claude-opus-55-med-2512',
-  name: 'claude-opus-55-med-2512',
+  name: 'Opu55M-2512',
   description:
     'IA Monte Carlo (échantillonnage des mains cachées + simulations) avec enchères par espérance de gain',
   chooseBid: decideBid,

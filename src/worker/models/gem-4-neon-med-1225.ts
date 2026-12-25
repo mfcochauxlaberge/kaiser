@@ -309,7 +309,7 @@ export function decideCard(ctx: ModelCardContext): string {
 
 export const gem4NeonMed1225: AIModel = {
   id: 'gem-4-neon-med-1225',
-  name: 'gem-4-neon-med-1225',
+  name: 'Neo4M-2512',
   description: 'IA compétitive Kaiser (comptage de cartes, contrôle d’atout, gestion +5 / -3)',
   chooseBid: decideBid,
   chooseCard: decideCard,

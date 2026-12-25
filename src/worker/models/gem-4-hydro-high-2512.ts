@@ -1263,7 +1263,7 @@ export function decideCard(ctx: ModelCardContext): string {
 
 export const gem4HydroHigh2512: AIModel = {
   id: 'gem-4-hydro-high-2512',
-  name: 'gem-4-hydro-high-2512',
+  name: 'Hyd4H-2512',
   description:
     'IA Kaiser haute performance (inférence des coupes, PIMC bitmask + solveur exact Alpha-Beta en fin de manche)',
   chooseBid: decideBid,

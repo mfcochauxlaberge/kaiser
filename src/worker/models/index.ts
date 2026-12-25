@@ -29,8 +29,9 @@ export async function syncAIModelsToD1(env: Env): Promise<void> {
   const now = Date.now();
   const stmts = AI_MODELS.map((m) =>
     env.DB.prepare(
-      `INSERT OR IGNORE INTO ai_models (id, name, description, elo, created_at)
-       VALUES (?, ?, ?, 1200, ?)`
+      `INSERT INTO ai_models (id, name, description, elo, created_at)
+       VALUES (?, ?, ?, 1200, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description`
     ).bind(m.id, m.name, m.description, now)
   );
   if (stmts.length > 0) {

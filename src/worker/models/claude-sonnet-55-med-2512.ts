@@ -1032,7 +1032,7 @@ function decideCard(ctx: ModelCardContext): string {
 
 export const claudeSonnet55Med: AIModel = {
   id: 'claude-sonnet-55-med-2512',
-  name: 'claude-sonnet-55-med-2512',
+  name: 'Son55M-2512',
   description:
     'IA Kaiser : inférence des mains cachées, simulations de manche et résolution exacte des fins de manche',
   chooseBid: decideBid,
