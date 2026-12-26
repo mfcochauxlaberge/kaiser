@@ -20,8 +20,17 @@ export type RoundPhase =
   | 'bidding'
   | 'playing'
   | 'trick_end'
+  | 'claim_end'
   | 'round_end'
   | 'game_over';
+
+export interface ClaimedPileCard {
+  card: Card;
+  seat: SeatIndex;
+  offsetX: number;
+  offsetY: number;
+  rotation: number;
+}
 
 export interface SeatInfo {
   seat: SeatIndex;
@@ -138,6 +147,8 @@ export interface PublicGameState {
   isSpectator: boolean;
   myHand: Card[];
   legalCardIds: string[];
+  canClaimAll: boolean;
+  claimedPile: ClaimedPileCard[];
   handCounts: [number, number, number, number];
   lastActionText: string | null;
 }
@@ -240,6 +251,7 @@ export type ClientMessage =
   | { type: 'start_game' }
   | { type: 'bid'; pass: boolean; amount?: number; noTrump?: boolean }
   | { type: 'play_card'; cardId: string }
+  | { type: 'claim_all' }
   | { type: 'ready_next_round' }
   | { type: 'ping' };
 

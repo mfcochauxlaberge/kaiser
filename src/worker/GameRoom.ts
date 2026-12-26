@@ -3,6 +3,7 @@ import {
   BONUS_CARD_ID,
   type BidEntry,
   type Card,
+  type ClaimedPileCard,
   type ClientMessage,
   COMPETITIVE_TURN_TIMEOUT_MS,
   type CompletedTrick,
@@ -92,7 +93,8 @@ interface InternalRoomState {
   eloChanges: EloChangeInfo[];
   readyForNextRoundSeats: SeatIndex[];
   lastActionText: string | null;
-  pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'round_end' | null;
+  claimedPile: ClaimedPileCard[];
+  pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'claim_end' | 'round_end' | null;
   pendingAlarmAt: number | null;
   userBidStats: Record<string, { bidsWon: number; bidsMade: number }>;
   premadeTeams?: [boolean, boolean];
@@ -133,6 +135,7 @@ export class GameRoom extends DurableObject<Env> {
       if (stored.forfeitTeam === undefined) stored.forfeitTeam = null;
       if (!Array.isArray(stored.eloChanges)) stored.eloChanges = [];
       if (!Array.isArray(stored.readyForNextRoundSeats)) stored.readyForNextRoundSeats = [];
+      if (!Array.isArray(stored.claimedPile)) stored.claimedPile = [];
       for (const s of stored.seats) {
         if (s.modelId === undefined) s.modelId = null;
         if (s.elo === undefined) s.elo = null;
@@ -206,6 +209,7 @@ export class GameRoom extends DurableObject<Env> {
         eloChanges: [],
         readyForNextRoundSeats: [],
         lastActionText: `${body.hostUsername} a créé la partie.`,
+        claimedPile: [],
         pendingAlarmKind: null,
         pendingAlarmAt: null,
         userBidStats: {},
@@ -284,6 +288,7 @@ export class GameRoom extends DurableObject<Env> {
         eloChanges: [],
         readyForNextRoundSeats: [],
         lastActionText: 'Partie compétitive trouvée — bonne chance !',
+        claimedPile: [],
         pendingAlarmKind: null,
         pendingAlarmAt: null,
         userBidStats: {},
@@ -393,6 +398,11 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
 
+    if (kind === 'claim_end') {
+      await this.finishClaimPause();
+      return;
+    }
+
     if (kind === 'round_end') {
       await this.startNextRound();
       return;
@@ -425,6 +435,10 @@ export class GameRoom extends DurableObject<Env> {
         });
         await this.applyBid(seat, decision.pass, decision.amount, false, false);
       } else if (room.phase === 'playing') {
+        if (this.canSeatClaimAll(seat)) {
+          await this.applyClaimAll(seat);
+          return;
+        }
         const legalCardIds = getLegalCardIds(room.hands[seat], room.currentTrick);
         const cardId = safeChooseModelCard(effectiveModelId, {
           seat,
@@ -676,9 +690,22 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
 
+    if (msg.type === 'claim_all') {
+      if (!this.canSeatClaimAll(mySeat)) {
+        this.sendError(ws, 'Impossible de tout manger pour le moment.');
+        return;
+      }
+      await this.applyClaimAll(mySeat);
+      return;
+    }
+
     if (msg.type === 'play_card') {
       if (room.phase !== 'playing') {
         this.sendError(ws, 'Ce n’est pas le moment de jouer une carte.');
+        return;
+      }
+      if (this.canSeatClaimAll(mySeat)) {
+        this.sendError(ws, 'Vous avez tous les atouts restants : appuyez sur « Tout manger » !');
         return;
       }
       const legalIds = getLegalCardIds(room.hands[mySeat], room.currentTrick);
@@ -723,6 +750,7 @@ export class GameRoom extends DurableObject<Env> {
     room.noTrump = false;
     room.currentTrick = [];
     room.lastTrick = null;
+    room.claimedPile = [];
     room.playedCards = [];
     room.trickNumber = 1;
     room.tricksWon = [0, 0];
@@ -872,6 +900,96 @@ export class GameRoom extends DurableObject<Env> {
     this.broadcastState();
   }
 
+  private canSeatClaimAll(seat: SeatIndex): boolean {
+    const room = this.room;
+    if (!room || room.status !== 'playing' || room.phase !== 'playing') return false;
+    if (room.turnSeat !== seat || !room.trumpSuit) return false;
+    const myHand = room.hands[seat];
+    if (myHand.length < 2) return false;
+    if (!myHand.every((c) => c.suit === room.trumpSuit)) return false;
+    if (room.currentTrick.some((tc) => tc.card.suit === room.trumpSuit)) return false;
+    for (let s = 0; s < 4; s++) {
+      if (s === seat) continue;
+      if (room.hands[s].some((c) => c.suit === room.trumpSuit)) return false;
+    }
+    return true;
+  }
+
+  private async applyClaimAll(seat: SeatIndex): Promise<void> {
+    const room = this.room!;
+    const claimTeam = seatToTeam(seat);
+    const claimerName = room.seats[seat].username ?? `Siège ${seat + 1}`;
+    const remainingTricks = room.hands[seat].length;
+
+    room.tricksWon[claimTeam] += remainingTricks;
+
+    // Gather all remaining cards (current trick + all 4 hands) to scatter pell-mell in the center
+    const allRemaining: Array<{ card: Card; seat: SeatIndex }> = [];
+    for (const tc of room.currentTrick) {
+      allRemaining.push({ card: tc.card, seat: tc.seat });
+    }
+    for (let s = 0; s < 4; s++) {
+      for (const c of room.hands[s]) {
+        allRemaining.push({ card: c, seat: s as SeatIndex });
+      }
+    }
+
+    for (const item of allRemaining) {
+      room.playedCards.push(item.card);
+      if (item.card.id === BONUS_CARD_ID) {
+        room.capturedFiveHeartsTeam = claimTeam;
+      }
+      if (item.card.id === PENALTY_CARD_ID) {
+        room.capturedThreeSpadesTeam = claimTeam;
+      }
+    }
+
+    // Shuffle and assign semi-random scatter positions & rotations
+    const rand = new Uint32Array(allRemaining.length * 4);
+    crypto.getRandomValues(rand);
+    for (let i = allRemaining.length - 1; i > 0; i--) {
+      const j = rand[i] % (i + 1);
+      [allRemaining[i], allRemaining[j]] = [allRemaining[j], allRemaining[i]];
+    }
+
+    room.claimedPile = allRemaining.map((item, idx) => {
+      const base = idx * 4;
+      const offsetX = (rand[base + 1] % 131) - 65; // -65..+65 px
+      const offsetY = (rand[base + 2] % 81) - 40; // -40..+40 px
+      const rotation = (rand[base + 3] % 85) - 42; // -42..+42 deg
+      return {
+        card: item.card,
+        seat: item.seat,
+        offsetX,
+        offsetY,
+        rotation,
+      };
+    });
+
+    room.currentTrick = [];
+    room.lastTrick = null;
+    room.hands = [[], [], [], []];
+    room.trickNumber = 8;
+    room.phase = 'claim_end';
+    room.turnSeat = null;
+    room.turnDeadline = null;
+    room.lastActionText = `${claimerName} mange tout ! (+${remainingTricks} levées)`;
+
+    const pauseAt = Date.now() + 2000;
+    room.pendingAlarmKind = 'claim_end';
+    room.pendingAlarmAt = pauseAt;
+    await this.ctx.storage.setAlarm(pauseAt);
+    await this.saveRoom();
+    await this.touchGameActivity();
+    this.broadcastState();
+  }
+
+  private async finishClaimPause(): Promise<void> {
+    const room = this.room!;
+    room.claimedPile = [];
+    await this.finishRound();
+  }
+
   private async finishTrickPause(): Promise<void> {
     const room = this.room!;
     const winnerSeat = room.lastTrick?.winnerSeat ?? 0;
@@ -887,6 +1005,11 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
 
+    await this.finishRound();
+  }
+
+  private async finishRound(): Promise<void> {
+    const room = this.room!;
     // Round finished!
     const highest = room.highestBid ?? { seat: room.dealerSeat, amount: 1, noTrump: false };
     const { summary, newScores, winningTeam } = computeRoundSummary({
@@ -1044,9 +1167,11 @@ export class GameRoom extends DurableObject<Env> {
     const isSpectator = mySeat === null;
     const myHand = mySeat !== null ? room.hands[mySeat] : [];
 
+    const canClaimAll = mySeat !== null && this.canSeatClaimAll(mySeat);
     let legalCardIds: string[] = [];
     if (
       mySeat !== null &&
+      !canClaimAll &&
       room.status === 'playing' &&
       room.phase === 'playing' &&
       room.turnSeat === mySeat
@@ -1091,6 +1216,8 @@ export class GameRoom extends DurableObject<Env> {
       isSpectator,
       myHand,
       legalCardIds,
+      canClaimAll,
+      claimedPile: room.claimedPile ?? [],
       handCounts: [
         room.hands[0].length,
         room.hands[1].length,

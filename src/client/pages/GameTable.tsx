@@ -956,7 +956,47 @@ export const GameTable: React.FC<GameTableProps> = ({
                     </div>
                   </div>
                 )}
+                {/* Pell-mell scattered pile when someone triggers "Tout manger" */}
+                {state.phase === 'claim_end' && state.claimedPile.length > 0 && (
+                  <div className="absolute inset-0 pointer-events-none z-20">
+                    {state.claimedPile.map((item, idx) => (
+                      <div
+                        key={`${item.card.id}-${idx}`}
+                        className="absolute left-1/2 top-1/2"
+                        style={{
+                          transform: `translate(calc(-50% + ${item.offsetX}px), calc(-50% + ${item.offsetY}px)) rotate(${item.rotation}deg)`,
+                          zIndex: idx + 1,
+                        }}
+                      >
+                        <div className="animate-card-in">
+                          <PlayingCard
+                            card={item.card}
+                            size="sm"
+                            isTrump={state.trumpSuit === item.card.suit}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              {/* Mandatory "Tout manger" button when active player holds only trumps (>=2) and no one else has trumps */}
+              {isMyTurn && state.phase === 'playing' && state.canClaimAll && (
+                <div className="z-20 flex flex-col items-center gap-2 rounded-3xl bg-white/95 backdrop-blur-md border-2 border-amber-400 px-5 py-4 shadow-2xl text-center">
+                  <div className="text-xs font-bold text-amber-900">
+                    Vous avez tous les atouts restants !
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSend({ type: 'claim_all' })}
+                    className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-teal-600 hover:from-amber-400 hover:to-teal-500 text-white font-extrabold px-6 py-3 text-base shadow-lg transition cursor-pointer"
+                  >
+                    <Crown className="w-5 h-5" />
+                    Tout manger
+                  </button>
+                </div>
+              )}
 
               {/* Subtle prompt when waiting for 1st card to set trump */}
               {isFirstCardDefiningTrump && state.currentTrick.length === 0 && !isMyTurn && (
@@ -1031,7 +1071,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <div className="h-7 flex items-center justify-center">
                   {isMyTurn && state.phase === 'playing' && (
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 text-white px-3.5 py-1 text-xs font-bold shadow-md">
-                      {isFirstCardDefiningTrump ? (
+                      {state.canClaimAll ? (
+                        <span>À vous ! Appuyez sur « Tout manger »</span>
+                      ) : isFirstCardDefiningTrump ? (
                         <span>À vous ! Votre 1re carte définit l&apos;atout</span>
                       ) : state.leadSuit ? (
                         <span className="inline-flex items-center gap-1.5">
@@ -1057,7 +1099,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
                     const arcY = Math.round(offset * offset * 1.8);
 
-                    const canPlayNow = isMyTurn && state.phase === 'playing';
+                    const canPlayNow = isMyTurn && state.phase === 'playing' && !state.canClaimAll;
                     const isLegal = canPlayNow && legalSet.has(card.id);
                     const isForbidden = canPlayNow && !isLegal;
 
