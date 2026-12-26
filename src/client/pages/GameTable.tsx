@@ -183,6 +183,21 @@ export const GameTable: React.FC<GameTableProps> = ({
     state.capturedThreeSpadesTeam !== null ||
     state.currentTrick.some((t) => t.card.id === PENALTY_CARD_ID);
 
+  const remainingTrumps = useMemo(() => {
+    if (!state.trumpSuit) return null;
+    const playedTrumpIds = new Set<string>();
+    for (const trick of state.tricksHistory ?? []) {
+      if (trick.roundNumber !== state.roundNumber) continue;
+      for (const tc of trick.cards) {
+        if (tc.card.suit === state.trumpSuit) playedTrumpIds.add(tc.card.id);
+      }
+    }
+    for (const tc of state.currentTrick) {
+      if (tc.card.suit === state.trumpSuit) playedTrumpIds.add(tc.card.id);
+    }
+    return Math.max(0, 8 - playedTrumpIds.size);
+  }, [state.trumpSuit, state.tricksHistory, state.roundNumber, state.currentTrick]);
+
   const roundPointsByTeam: [number, number] = [
     state.tricksWon[0] +
       (state.capturedFiveHeartsTeam === 0 ? 5 : 0) -
@@ -799,6 +814,29 @@ export const GameTable: React.FC<GameTableProps> = ({
                 -3
               </span>
             </div>
+
+            {state.trumpSuit && remainingTrumps !== null && (
+              <div
+                title={
+                  remainingTrumps === 0
+                    ? `Atout ${SUIT_NAMES_FR[state.trumpSuit]} — plus aucune carte restante`
+                    : `Atout ${SUIT_NAMES_FR[state.trumpSuit]} — ${remainingTrumps} carte${remainingTrumps > 1 ? 's' : ''} restante${remainingTrumps > 1 ? 's' : ''}`
+                }
+                style={{
+                  background: '#fdf8ec',
+                  border: `1.5px solid ${SUIT_COLORS[state.trumpSuit].main}`,
+                  color: SUIT_COLORS[state.trumpSuit].dark,
+                }}
+                className={`relative w-9 h-12 sm:w-11 sm:h-14 rounded-lg shadow-sm flex flex-col items-center justify-center gap-0.5 transition-all duration-300 ${
+                  remainingTrumps === 0 ? 'opacity-35 grayscale-[45%]' : 'opacity-100'
+                }`}
+              >
+                <SuitEmblem suit={state.trumpSuit} className="w-4 h-4 sm:w-5 sm:h-5" />
+                <span className="font-mono text-xs sm:text-sm font-black leading-none">
+                  {remainingTrumps}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* FIXED TOP SLOT (Action toast + Top player) */}
