@@ -151,11 +151,6 @@ export const GameTable: React.FC<GameTableProps> = ({
   const trickWinnerDuringPause =
     state.phase === 'trick_end' && state.lastTrick ? state.lastTrick.winnerSeat : null;
 
-  const trickWinnerName =
-    trickWinnerDuringPause !== null
-      ? (state.seats[trickWinnerDuringPause]?.username ?? `Siège ${trickWinnerDuringPause + 1}`)
-      : null;
-
   const trickSweepTransform = useMemo(() => {
     if (!collectingTrick || trickWinnerDuringPause === null) return undefined;
     if (trickWinnerDuringPause === topSeat) return 'translateY(-150px) scale(0.68)';
@@ -949,14 +944,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </div>
                 )}
               </div>
-
-              {/* Crisp floating winner badge while cards sweep to the winner */}
-              {trickWinnerName && (
-                <div className="z-20 pointer-events-none animate-card-in rounded-full bg-amber-100/95 border border-amber-300 px-3.5 py-1.5 shadow-md flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
-                  <Trophy className="w-3.5 h-3.5 text-amber-600" />
-                  {trickWinnerName} remporte la levée !
-                </div>
-              )}
 
               {/* Subtle prompt when waiting for 1st card to set trump */}
               {isFirstCardDefiningTrump && state.currentTrick.length === 0 && !isMyTurn && (
