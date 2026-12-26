@@ -330,14 +330,26 @@ export type ClientMessage =
   | { type: 'play_card'; cardId: string }
   | { type: 'claim_all' }
   | { type: 'ready_next_round' }
+  | { type: 'send_emoji'; emoji: string }
   | { type: 'ping' };
 
 // Server -> Client WebSocket messages
 export type ServerMessage =
   | { type: 'state'; state: PublicGameState }
   | { type: 'kicked'; message: string; partyCode?: string | null }
+  | { type: 'emoji'; id: string; seat: SeatIndex; username: string; emoji: string; sentAt: number }
   | { type: 'error'; message: string }
   | { type: 'pong'; serverNow: number };
+
+export const GAME_EMOJIS: Array<{ emoji: string; label: string }> = [
+  { emoji: '😊', label: 'Sourire' },
+  { emoji: '😂', label: 'Rire' },
+  { emoji: '😮', label: 'Surpris' },
+  { emoji: '😠', label: 'Fâché' },
+  { emoji: '😢', label: 'Triste' },
+  { emoji: '🙄', label: 'Lever les yeux au ciel' },
+  { emoji: '🤔', label: 'Intrigué' },
+];
 
 export const TARGET_SCORE = 40;
 export const TURN_TIMEOUT_MS = 60_000;

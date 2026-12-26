@@ -51,3 +51,76 @@
 .animate-card-in {
   animation: cardDealIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+@keyframes emojiFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.65);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -145px) scale(0.95);
+  }
+}
+
+@keyframes emojiFloatDown {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.65);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, 18px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 145px) scale(0.95);
+  }
+}
+
+@keyframes emojiFloatRight {
+  0% {
+    opacity: 0;
+    transform: translate(0, -50%) scale(0.65);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(18px, -50%) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(135px, -50%) scale(0.95);
+  }
+}
+
+@keyframes emojiFloatLeft {
+  0% {
+    opacity: 0;
+    transform: translate(0, -50%) scale(0.65);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-18px, -50%) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-135px, -50%) scale(0.95);
+  }
+}
+
+.animate-emoji-up {
+  animation: emojiFloatUp 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-emoji-down {
+  animation: emojiFloatDown 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-emoji-right {
+  animation: emojiFloatRight 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-emoji-left {
+  animation: emojiFloatLeft 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

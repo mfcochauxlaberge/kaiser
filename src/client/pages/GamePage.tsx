@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, Loader2 } from 'lucide-react';
-import type { ClientMessage, PublicGameState, ServerMessage, UserProfile } from '../../shared/types';
+import type {
+  ClientMessage,
+  PublicGameState,
+  SeatIndex,
+  ServerMessage,
+  UserProfile,
+} from '../../shared/types';
 import { buildWsUrl } from '../api';
-import { GameTable } from './GameTable';
+import { GameTable, type FloatingEmoji } from './GameTable';
 import { WaitingLobby } from './WaitingLobby';
 
 interface GamePageProps {
@@ -24,6 +30,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   const [fatalError, setFatalError] = useState<string | null>(null);
   const [toastError, setToastError] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [floatingEmojis, setFloatingEmojis] = useState<FloatingEmoji[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<number | null>(null);
@@ -45,6 +52,17 @@ export const GamePage: React.FC<GamePageProps> = ({
         const msg = JSON.parse(String(ev.data)) as ServerMessage;
         if (msg.type === 'state') {
           setGameState(msg.state);
+        } else if (msg.type === 'emoji') {
+          const item: FloatingEmoji = {
+            id: msg.id,
+            seat: msg.seat as SeatIndex,
+            emoji: msg.emoji,
+            jitter: Math.round((Math.random() - 0.5) * 34),
+          };
+          setFloatingEmojis((prev) => [...prev.slice(-30), item]);
+          window.setTimeout(() => {
+            setFloatingEmojis((prev) => prev.filter((e) => e.id !== item.id));
+          }, 1750);
         } else if (msg.type === 'kicked') {
           unmountedRef.current = true;
           onKicked(msg.message, msg.partyCode ?? null);
@@ -161,6 +179,7 @@ export const GamePage: React.FC<GamePageProps> = ({
       ) : (
         <GameTable
           state={gameState}
+          floatingEmojis={floatingEmojis}
           onSend={sendMessage}
           onLeavePage={onLeavePage}
           onOpenRules={onOpenRules}

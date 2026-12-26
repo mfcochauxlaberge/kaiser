@@ -20,6 +20,7 @@ import {
   BONUS_CARD_ID,
   type ClientMessage,
   type CompletedTrick,
+  GAME_EMOJIS,
   PENALTY_CARD_ID,
   type PublicGameState,
   type SeatIndex,
@@ -31,8 +32,16 @@ import {
 import { PlayingCard } from '../components/PlayingCard';
 import { SuitEmblem } from '../components/SuitEmblem';
 
+export interface FloatingEmoji {
+  id: string;
+  seat: SeatIndex;
+  emoji: string;
+  jitter: number;
+}
+
 interface GameTableProps {
   state: PublicGameState;
+  floatingEmojis: FloatingEmoji[];
   onSend: (msg: ClientMessage) => void;
   onLeavePage: () => void;
   onOpenRules: () => void;
@@ -49,6 +58,7 @@ function formatCountdown(seconds: number): string {
 
 export const GameTable: React.FC<GameTableProps> = ({
   state,
+  floatingEmojis,
   onSend,
   onLeavePage,
   onOpenRules,
@@ -802,8 +812,58 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {/* Main Layout: Cozy Tabletop + Right Sidebar (Pointages & Levées) */}
       <div className="flex-1 max-w-[1440px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
-        {/* Friendly Tabletop Container — fixed-height Top & Bottom slots keep East/West & center cards 100% stationary! */}
-        <div className="relative h-[580px] sm:h-[680px] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
+        <div className="flex flex-col gap-2.5 min-w-0">
+          {/* Friendly Tabletop Container — fixed-height Top & Bottom slots keep East/West & center cards 100% stationary! */}
+          <div className="relative h-[580px] sm:h-[680px] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
+            {/* Floating Emojis Layer — starts near sender's name & drifts toward the center while fading out */}
+            {floatingEmojis.length > 0 && (
+              <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
+                {floatingEmojis.map((item) => {
+                  if (item.seat === bottomSeat) {
+                    return (
+                      <div
+                        key={item.id}
+                        className="absolute bottom-11 left-1/2 text-3xl sm:text-4xl drop-shadow-md animate-emoji-up"
+                        style={{ marginLeft: `${item.jitter}px` }}
+                      >
+                        {item.emoji}
+                      </div>
+                    );
+                  }
+                  if (item.seat === topSeat) {
+                    return (
+                      <div
+                        key={item.id}
+                        className="absolute top-12 left-1/2 text-3xl sm:text-4xl drop-shadow-md animate-emoji-down"
+                        style={{ marginLeft: `${item.jitter}px` }}
+                      >
+                        {item.emoji}
+                      </div>
+                    );
+                  }
+                  if (item.seat === leftSeat) {
+                    return (
+                      <div
+                        key={item.id}
+                        className="absolute left-11 sm:left-14 top-1/2 text-3xl sm:text-4xl drop-shadow-md animate-emoji-right"
+                        style={{ marginTop: `${item.jitter}px` }}
+                      >
+                        {item.emoji}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={item.id}
+                      className="absolute right-11 sm:right-14 top-1/2 text-3xl sm:text-4xl drop-shadow-md animate-emoji-left"
+                      style={{ marginTop: `${item.jitter}px` }}
+                    >
+                      {item.emoji}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           {/* Top-left corner tracker for the two special portrait cards (+5 Rouge & -3 Brun) + remaining trumps */}
           <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-4 z-10 grid grid-cols-2 sm:flex sm:items-center gap-1.5 pointer-events-auto">
             <div
@@ -1370,6 +1430,25 @@ export const GameTable: React.FC<GameTableProps> = ({
                   Retour à l&apos;accueil
                 </button>
               </div>
+            </div>
+          )}
+          </div>
+
+          {/* Emoji Reaction Bar directly beneath the game table */}
+          {!state.isSpectator && (
+            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 rounded-2xl bg-white/90 border border-stone-200/90 px-2.5 py-2 shadow-sm">
+              {GAME_EMOJIS.map((item) => (
+                <button
+                  key={item.emoji}
+                  type="button"
+                  title={item.label}
+                  aria-label={item.label}
+                  onClick={() => onSend({ type: 'send_emoji', emoji: item.emoji })}
+                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-stone-50 hover:bg-amber-50 active:scale-90 border border-stone-200/80 hover:border-amber-300 flex items-center justify-center text-2xl sm:text-[26px] transition cursor-pointer select-none shadow-2xs"
+                >
+                  {item.emoji}
+                </button>
+              ))}
             </div>
           )}
         </div>

@@ -9,6 +9,7 @@ import {
   type CompletedTrick,
   type EloChangeInfo,
   formatCardLabelFr,
+  GAME_EMOJIS,
   type GameMode,
   type GameStatus,
   PENALTY_CARD_ID,
@@ -504,6 +505,30 @@ export class GameRoom extends DurableObject<Env> {
     if (msg.type === 'ping') {
       const pong: ServerMessage = { type: 'pong', serverNow: Date.now() };
       ws.send(JSON.stringify(pong));
+      return;
+    }
+
+    if (msg.type === 'send_emoji') {
+      const allowed = GAME_EMOJIS.some((e) => e.emoji === msg.emoji);
+      if (!allowed) return;
+      const mySeatInfo = room.seats.find((s) => !s.isBot && s.userId === meta.userId);
+      if (!mySeatInfo) return;
+      const payload: ServerMessage = {
+        type: 'emoji',
+        id: crypto.randomUUID(),
+        seat: mySeatInfo.seat,
+        username: meta.username,
+        emoji: msg.emoji,
+        sentAt: Date.now(),
+      };
+      const serialized = JSON.stringify(payload);
+      for (const clientWs of this.ctx.getWebSockets()) {
+        try {
+          clientWs.send(serialized);
+        } catch {
+          // ignore closed socket
+        }
+      }
       return;
     }
 
