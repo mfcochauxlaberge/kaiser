@@ -664,6 +664,154 @@ export default {
         return json({ error: 'Aucun salon ou équipe trouvé avec ce code.' }, 404);
       }
 
+      // ===== QUICK PLAY (INSTANT START WITH AI) =====
+      if (pathname === '/api/games/quick' && request.method === 'POST') {
+        const user = await getAuthenticatedUser(env, request);
+        if (!user) {
+          return json({ error: 'Vous devez être connecté pour jouer.' }, 401);
+        }
+
+        const body = (await request.json().catch(() => ({}))) as { partyCode?: string };
+        const partyCode = body.partyCode?.trim().toUpperCase() || null;
+
+        let partner: { userId: string; username: string; elo: number } | null = null;
+        if (partyCode) {
+          const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+          const partyRes = await mmStub.fetch(`https://matchmaker.internal/check-party/${partyCode}`);
+          if (partyRes.ok) {
+            const partyData = (await partyRes.json()) as {
+              members?: Array<{ userId: string; username: string; elo: number }>;
+            };
+            const other = (partyData.members ?? []).find((m) => m.userId !== user.id);
+            if (other) {
+              partner = {
+                userId: other.userId,
+                username: other.username,
+                elo: other.elo,
+              };
+            }
+          }
+        }
+
+        await syncAIModelsToD1(env);
+        const registeredIds = new Set(AI_MODELS.map((m) => m.id));
+        const { results: aiRows } = await env.DB.prepare('SELECT id, name, elo FROM ai_models').all();
+        const eloById = new Map<string, number>();
+        for (const r of (aiRows ?? []) as Array<Record<string, unknown>>) {
+          eloById.set(String(r.id), Number(r.elo ?? 1200));
+        }
+
+        const targetElo = partner ? (user.elo + partner.elo) / 2 : user.elo;
+        const shuffleArr = <T,>(items: T[]): T[] => {
+          const arr = [...items];
+          for (let i = arr.length - 1; i > 0; i--) {
+            const r = new Uint32Array(1);
+            crypto.getRandomValues(r);
+            const j = r[0] % (i + 1);
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+          }
+          return arr;
+        };
+
+        const aiPool = shuffleArr(
+          AI_MODELS.filter((m) => registeredIds.has(m.id)).map((m) => ({
+            id: m.id,
+            name: m.name,
+            elo: eloById.get(m.id) ?? 1200,
+          }))
+        ).sort((a, b) => Math.abs(a.elo - targetElo) - Math.abs(b.elo - targetElo));
+
+        const aiNeeded = partner ? 2 : 3;
+        const chosenAis = aiPool.slice(0, aiNeeded);
+
+        type SeatSpec = {
+          userId: string | null;
+          username: string;
+          isBot: boolean;
+          modelId: string | null;
+          elo: number;
+        };
+
+        const humanSpec: SeatSpec = {
+          userId: user.id,
+          username: user.username,
+          isBot: false,
+          modelId: null,
+          elo: user.elo,
+        };
+        const aiSpecs: SeatSpec[] = chosenAis.map((m) => ({
+          userId: null,
+          username: m.name,
+          isBot: true,
+          modelId: m.id,
+          elo: m.elo,
+        }));
+
+        let orderedSeats: SeatSpec[];
+        if (partner) {
+          const partnerSpec: SeatSpec = {
+            userId: partner.userId,
+            username: partner.username,
+            isBot: false,
+            modelId: null,
+            elo: partner.elo,
+          };
+          orderedSeats = [humanSpec, aiSpecs[0], partnerSpec, aiSpecs[1]];
+        } else {
+          orderedSeats = [humanSpec, aiSpecs[0], aiSpecs[1], aiSpecs[2]];
+        }
+
+        const gameId = randomId(16);
+        let code = generateGameCode();
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const exists = await env.DB.prepare('SELECT id FROM games WHERE code = ?')
+            .bind(code)
+            .first();
+          if (!exists) break;
+          code = generateGameCode();
+        }
+
+        const now = Date.now();
+        await env.DB.prepare(
+          `INSERT INTO games (id, code, mode, status, is_private, host_user_id, created_at, started_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'playing', 1, ?, ?, ?, ?)`
+        )
+          .bind(gameId, code, user.id, now, now, now)
+          .run();
+
+        const doId = env.GAME_ROOM.idFromName(code);
+        const stub = env.GAME_ROOM.get(doId);
+        const initRes = await stub.fetch('https://room.internal/init-competitive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gameId,
+            code,
+            hostUserId: user.id,
+            hostUsername: user.username,
+            premadeTeams: [Boolean(partner), false],
+            seats: orderedSeats.map((s, idx) => ({
+              seat: idx as SeatIndex,
+              ...s,
+            })),
+          }),
+        });
+        if (!initRes.ok) {
+          return json({ error: 'Impossible de démarrer la partie rapide.' }, 500);
+        }
+
+        if (partyCode && partner) {
+          const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+          await mmStub.fetch('https://matchmaker.internal/notify-party-matched', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ partyCode, gameCode: code }),
+          });
+        }
+
+        return json({ id: gameId, code }, 201);
+      }
+
       // ===== GAMES =====
       if (pathname === '/api/games' && request.method === 'POST') {
         const user = await getAuthenticatedUser(env, request);

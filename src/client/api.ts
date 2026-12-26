@@ -120,6 +120,13 @@ export async function apiCreateGame(partyCode?: string): Promise<{ id: string; c
   });
 }
 
+export async function apiQuickPlay(partyCode?: string): Promise<{ id: string; code: string }> {
+  return apiFetch('/api/games/quick', {
+    method: 'POST',
+    body: JSON.stringify(partyCode ? { partyCode } : {}),
+  });
+}
+
 export async function apiResolveCode(
   code: string
 ): Promise<{ kind: 'game' | 'party'; code: string }> {

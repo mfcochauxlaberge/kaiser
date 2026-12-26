@@ -25,6 +25,7 @@ import {
   X,
   BarChart3,
   Flame,
+  Zap,
 } from 'lucide-react';
 import type {
   GameListItem,
@@ -41,6 +42,7 @@ import {
   apiGetLeaderboard,
   apiJoinGameWithParty,
   apiLogout,
+  apiQuickPlay,
   apiResolveCode,
   buildMatchmakingWsUrl,
 } from '../api';
@@ -75,6 +77,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [joinError, setJoinError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
+  const [quickStarting, setQuickStarting] = useState(false);
+  const quickRef = useRef(false);
   const [joining, setJoining] = useState(false);
 
   // Live Home Team (Duo) + Salon Finder state
@@ -224,6 +228,24 @@ export const HomePage: React.FC<HomePageProps> = ({
   const handleLeaveParty = () => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'leave_party' }));
+    }
+  };
+
+  const handleQuickPlay = async () => {
+    if (quickRef.current) return;
+    quickRef.current = true;
+    setQuickStarting(true);
+    setJoinError(null);
+    try {
+      const { code } = await apiQuickPlay(
+        partyMembers.length === 2 && partyCode ? partyCode : undefined
+      );
+      onOpenGame(code);
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Erreur lors du démarrage rapide.');
+    } finally {
+      quickRef.current = false;
+      setQuickStarting(false);
     }
   };
 
@@ -504,22 +526,31 @@ export const HomePage: React.FC<HomePageProps> = ({
                     En attente que le chef d&apos;équipe trouve ou crée un salon…
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleQuickPlay}
+                      disabled={quickStarting}
+                      className="w-full rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white font-extrabold py-3.5 px-4 shadow-md shadow-teal-600/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
+                    >
+                      <Zap className="w-4 h-4 shrink-0" />
+                      <span>{quickStarting ? 'Démarrage...' : 'Jouer rapidement'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={handleStartFindSalon}
-                      className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-extrabold py-3.5 px-5 shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-extrabold py-3.5 px-4 shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
                     >
-                      <Search className="w-5 h-5 shrink-0" />
+                      <Search className="w-4 h-4 shrink-0" />
                       <span>Trouver un salon</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleCreateGame}
                       disabled={creating}
-                      className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-5 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-4 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
                     >
-                      <PlusCircle className="w-5 h-5 shrink-0" />
+                      <PlusCircle className="w-4 h-4 shrink-0" />
                       <span>{creating ? 'Création...' : 'Créer un salon'}</span>
                     </button>
                   </div>
