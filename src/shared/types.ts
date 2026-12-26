@@ -344,7 +344,7 @@ export type ServerMessage =
 export const GAME_EMOJIS: Array<{ emoji: string; label: string }> = [
   { emoji: '😊', label: 'Sourire' },
   { emoji: '😂', label: 'Rire' },
-  { emoji: '🎉', label: 'Célébration' },
+  { emoji: '🥳', label: 'Célébration' },
   { emoji: '😮', label: 'Surpris' },
   { emoji: '😠', label: 'Fâché' },
   { emoji: '😢', label: 'Triste' },
