@@ -55,72 +55,88 @@
 @keyframes emojiFloatUp {
   0% {
     opacity: 0;
-    transform: translate(-50%, 0) scale(0.65);
+    transform: translate(-50%, 0) scale(0.8);
   }
-  15% {
+  12% {
     opacity: 1;
-    transform: translate(-50%, -18px) scale(1.15);
+    transform: translate(-50%, -20px) scale(1.1);
+  }
+  60% {
+    opacity: 0.9;
+    transform: translate(-50%, -100px) scale(1.02);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -145px) scale(0.95);
+    transform: translate(-50%, -165px) scale(0.92);
   }
 }
 
 @keyframes emojiFloatDown {
   0% {
     opacity: 0;
-    transform: translate(-50%, 0) scale(0.65);
+    transform: translate(-50%, 0) scale(0.8);
   }
-  15% {
+  12% {
     opacity: 1;
-    transform: translate(-50%, 18px) scale(1.15);
+    transform: translate(-50%, 20px) scale(1.1);
+  }
+  60% {
+    opacity: 0.9;
+    transform: translate(-50%, 100px) scale(1.02);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, 145px) scale(0.95);
+    transform: translate(-50%, 165px) scale(0.92);
   }
 }
 
 @keyframes emojiFloatRight {
   0% {
     opacity: 0;
-    transform: translate(0, -50%) scale(0.65);
+    transform: translate(0, -50%) scale(0.8);
   }
-  15% {
+  12% {
     opacity: 1;
-    transform: translate(18px, -50%) scale(1.15);
+    transform: translate(18px, -50%) scale(1.1);
+  }
+  60% {
+    opacity: 0.9;
+    transform: translate(92px, -50%) scale(1.02);
   }
   100% {
     opacity: 0;
-    transform: translate(135px, -50%) scale(0.95);
+    transform: translate(155px, -50%) scale(0.92);
   }
 }
 
 @keyframes emojiFloatLeft {
   0% {
     opacity: 0;
-    transform: translate(0, -50%) scale(0.65);
+    transform: translate(0, -50%) scale(0.8);
   }
-  15% {
+  12% {
     opacity: 1;
-    transform: translate(-18px, -50%) scale(1.15);
+    transform: translate(-18px, -50%) scale(1.1);
+  }
+  60% {
+    opacity: 0.9;
+    transform: translate(-92px, -50%) scale(1.02);
   }
   100% {
     opacity: 0;
-    transform: translate(-135px, -50%) scale(0.95);
+    transform: translate(-155px, -50%) scale(0.92);
   }
 }
 
 .animate-emoji-up {
-  animation: emojiFloatUp 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: emojiFloatUp 1.65s linear forwards;
 }
 .animate-emoji-down {
-  animation: emojiFloatDown 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: emojiFloatDown 1.65s linear forwards;
 }
 .animate-emoji-right {
-  animation: emojiFloatRight 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: emojiFloatRight 1.65s linear forwards;
 }
 .animate-emoji-left {
-  animation: emojiFloatLeft 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: emojiFloatLeft 1.65s linear forwards;
 }
