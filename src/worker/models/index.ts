@@ -6,6 +6,7 @@ import { gem4HydroHigh2512 } from './gem-4-hydro-high-2512';
 import { gem4NeonMed1225 } from './gem-4-neon-med-1225';
 import { ludoBot } from './ludo';
 import { pourriBot } from './pourri';
+import { randoBot } from './rando';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
 
 export type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
@@ -18,6 +19,7 @@ export const AI_MODELS: AIModel[] = [
   claudeOpus55Med2512,
   ludoBot,
   pourriBot,
+  randoBot,
 ];
 
 const MODEL_MAP = new Map<string, AIModel>(AI_MODELS.map((m) => [m.id, m]));
