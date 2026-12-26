@@ -13,8 +13,6 @@ import {
   Crown,
   Bot,
   Swords,
-  Cpu,
-  User,
   Download,
 } from 'lucide-react';
 import type { GameListItem, LeaderboardEntry, UserProfile } from '../../shared/types';
@@ -595,7 +593,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <tr className="border-b border-stone-200 text-xs uppercase text-stone-400">
                       <th className="py-3 px-3">#</th>
                       <th className="py-3 px-3">Compétiteur</th>
-                      <th className="py-3 px-3 text-center">Type</th>
                       <th className="py-3 px-3 text-center">V / D</th>
                       <th className="py-3 px-3 text-center">%</th>
                       <th className="py-3 px-3 text-right">Elo</th>
@@ -606,7 +603,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       (e) => leaderboardFilter === 'all' || e.type === leaderboardFilter
                     ).length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-10 text-center text-sm text-stone-400">
+                        <td colSpan={5} className="py-10 text-center text-sm text-stone-400">
                           Aucun compétiteur n&apos;a encore joué 5 parties classées.
                         </td>
                       </tr>
@@ -629,32 +626,19 @@ export const HomePage: React.FC<HomePageProps> = ({
                               </td>
                               <td className="py-3 px-3">
                                 <div className="font-bold text-stone-900 flex items-center gap-1.5">
-                                  {e.name}
+                                  {e.type === 'ai' && (
+                                    <Bot
+                                      className="w-4 h-4 text-indigo-600 shrink-0"
+                                      aria-label="IA"
+                                    />
+                                  )}
+                                  <span>{e.name}</span>
                                   {isMe && (
                                     <span className="text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded">
                                       Vous
                                     </span>
                                   )}
                                 </div>
-                              </td>
-                              <td className="py-3 px-3 text-center">
-                                {e.type === 'ai' ? (
-                                  <span
-                                    title="IA"
-                                    aria-label="IA"
-                                    className="inline-flex items-center justify-center rounded-full bg-indigo-50 border border-indigo-200 p-1.5 text-indigo-700"
-                                  >
-                                    <Cpu className="w-3.5 h-3.5" />
-                                  </span>
-                                ) : (
-                                  <span
-                                    title="Humain"
-                                    aria-label="Humain"
-                                    className="inline-flex items-center justify-center rounded-full bg-stone-100 border border-stone-200 p-1.5 text-stone-600"
-                                  >
-                                    <User className="w-3.5 h-3.5" />
-                                  </span>
-                                )}
                               </td>
                               <td className="py-3 px-3 text-center font-mono text-xs">
                                 <span className="font-bold text-teal-700">{e.rankedWon}</span>
