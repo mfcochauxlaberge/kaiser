@@ -626,13 +626,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                               </td>
                               <td className="py-3 px-3">
                                 <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                                  <span>{e.name}</span>
                                   {e.type === 'ai' && (
                                     <Bot
                                       className="w-4 h-4 text-indigo-600 shrink-0"
                                       aria-label="IA"
                                     />
                                   )}
-                                  <span>{e.name}</span>
                                   {isMe && (
                                     <span className="text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded">
                                       Vous
