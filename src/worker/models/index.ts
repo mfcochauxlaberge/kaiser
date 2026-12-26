@@ -10,7 +10,6 @@ import { harryBot } from './harry';
 import { hippyBot } from './hippy';
 import { ludoBot } from './ludo';
 import { pourriBot } from './pourri';
-import { randoBot } from './rando';
 import { rexBot } from './rex';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
 
@@ -29,7 +28,6 @@ export const AI_MODELS: AIModel[] = [
   hippyBot,
   ludoBot,
   pourriBot,
-  randoBot,
 ];
 
 const MODEL_MAP = new Map<string, AIModel>(AI_MODELS.map((m) => [m.id, m]));
