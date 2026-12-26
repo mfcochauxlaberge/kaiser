@@ -80,11 +80,14 @@ export async function apiGetLeaderboard(): Promise<{ entries: LeaderboardEntry[]
   return apiFetch('/api/leaderboard');
 }
 
-export function buildMatchmakingWsUrl(): string {
+export function buildMatchmakingWsUrl(party?: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const token = getStoredToken();
-  const q = token ? `?token=${encodeURIComponent(token)}` : '';
-  return `${proto}//${window.location.host}/api/matchmaking/ws${q}`;
+  const params = new URLSearchParams();
+  if (token) params.set('token', token);
+  if (party) params.set('party', party);
+  const qs = params.toString();
+  return `${proto}//${window.location.host}/api/matchmaking/ws${qs ? `?${qs}` : ''}`;
 }
 
 export async function apiCreateGame(): Promise<{ id: string; code: string }> {

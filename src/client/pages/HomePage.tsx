@@ -33,6 +33,7 @@ interface HomePageProps {
   onLogout: () => void;
   onOpenGame: (code: string) => void;
   onOpenCompetitive: () => void;
+  onOpenCompetitiveParty: () => void;
   onOpenRules: () => void;
 }
 
@@ -42,6 +43,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onLogout,
   onOpenGame,
   onOpenCompetitive,
+  onOpenCompetitiveParty,
   onOpenRules,
 }) => {
   const [joinCode, setJoinCode] = useState('');
@@ -253,23 +255,31 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <div className="h-px flex-1 bg-stone-200" />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <button
                   type="button"
                   onClick={onOpenCompetitive}
-                  className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-extrabold py-3.5 px-5 shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-extrabold py-3.5 px-4 shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
                 >
-                  <Swords className="w-5 h-5" />
-                  Mode Compétition (Elo)
+                  <Swords className="w-4 h-4 shrink-0" />
+                  <span>Compétition solo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCompetitiveParty}
+                  className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-extrabold py-3.5 px-4 shadow-md shadow-violet-600/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
+                >
+                  <Users className="w-4 h-4 shrink-0" />
+                  <span>Compétition équipe</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleCreateGame}
                   disabled={creating}
-                  className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-5 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-4 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
                 >
-                  <PlusCircle className="w-5 h-5" />
-                  {creating ? 'Création...' : 'Partie amicale'}
+                  <PlusCircle className="w-4 h-4 shrink-0" />
+                  <span>{creating ? 'Création...' : 'Partie amicale'}</span>
                 </button>
               </div>
             </div>

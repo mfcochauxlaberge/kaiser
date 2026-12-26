@@ -170,6 +170,13 @@ export interface LeaderboardEntry {
   rankedLost: number;
 }
 
+export interface PartyMemberInfo {
+  userId: string;
+  username: string;
+  elo: number;
+  isHost: boolean;
+}
+
 export type MatchmakerServerMessage =
   | {
       type: 'queue';
@@ -177,11 +184,25 @@ export type MatchmakerServerMessage =
       elapsedSeconds: number;
       maxWaitSeconds: number;
       yourElo: number;
+      partyCode?: string;
+      partyMembers?: PartyMemberInfo[];
+    }
+  | {
+      type: 'party';
+      partyCode: string;
+      members: PartyMemberInfo[];
+      isHost: boolean;
+      searching: boolean;
+      notice?: string;
     }
   | { type: 'matched'; code: string }
   | { type: 'error'; message: string };
 
-export type MatchmakerClientMessage = { type: 'cancel' } | { type: 'ping' };
+export type MatchmakerClientMessage =
+  | { type: 'cancel' }
+  | { type: 'start_party_queue' }
+  | { type: 'cancel_party_queue' }
+  | { type: 'ping' };
 
 export interface GameListItem {
   id: string;

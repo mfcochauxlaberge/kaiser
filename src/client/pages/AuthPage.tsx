@@ -6,10 +6,15 @@ import { SuitEmblem } from '../components/SuitEmblem';
 
 interface AuthPageProps {
   pendingGameCode?: string | null;
+  pendingPartyCode?: string | null;
   onAuthenticated: (user: UserProfile) => void;
 }
 
-export const AuthPage: React.FC<AuthPageProps> = ({ pendingGameCode, onAuthenticated }) => {
+export const AuthPage: React.FC<AuthPageProps> = ({
+  pendingGameCode,
+  pendingPartyCode,
+  onAuthenticated,
+}) => {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -61,6 +66,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ pendingGameCode, onAuthentic
             <span>
               Connectez-vous pour rejoindre la partie{' '}
               <strong className="font-mono tracking-wider text-stone-900">{pendingGameCode}</strong>.
+            </span>
+          </div>
+        )}
+
+        {pendingPartyCode && !pendingGameCode && (
+          <div className="mb-4 rounded-2xl bg-indigo-50 border border-indigo-200 px-4 py-3 text-sm text-indigo-900 flex items-center gap-2.5 shadow-xs">
+            <ShieldCheck className="w-5 h-5 shrink-0 text-indigo-600" />
+            <span>
+              Connectez-vous pour rejoindre l&apos;équipe compétitive{' '}
+              <strong className="font-mono tracking-wider text-stone-900">{pendingPartyCode}</strong>.
             </span>
           </div>
         )}

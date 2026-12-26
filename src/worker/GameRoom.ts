@@ -92,6 +92,7 @@ interface InternalRoomState {
   pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'round_end' | null;
   pendingAlarmAt: number | null;
   userBidStats: Record<string, { bidsWon: number; bidsMade: number }>;
+  premadeTeams?: [boolean, boolean];
 }
 
 const BOT_NAMES: Record<BotLevel, string[]> = {
@@ -217,6 +218,7 @@ export class GameRoom extends DurableObject<Env> {
         code: string;
         hostUserId: string;
         hostUsername: string;
+        premadeTeams?: [boolean, boolean];
         seats: Array<{
           seat: SeatIndex;
           userId: string | null;
@@ -248,6 +250,7 @@ export class GameRoom extends DurableObject<Env> {
         gameId: body.gameId,
         code: body.code,
         mode: 'competitive',
+        premadeTeams: body.premadeTeams ?? [false, false],
         status: 'waiting',
         hostUserId: body.hostUserId,
         hostUsername: body.hostUsername,
@@ -1062,18 +1065,25 @@ export class GameRoom extends DurableObject<Env> {
       legalCardIds = getLegalCardIds(myHand, room.currentTrick);
     }
 
-    // In competitive mode while the match is in progress, anonymize all other players (human & AI alike)
+    // In competitive mode while the match is in progress, anonymize all other players (human & AI alike),
+    // EXCEPT a premade duo partner who joined the queue with you.
     const anonymize = room.mode === 'competitive' && room.status !== 'finished';
+    const isVisibleToViewer = (seatIdx: SeatIndex): boolean => {
+      if (!anonymize) return true;
+      if (mySeat === null) return false;
+      if (seatIdx === mySeat) return true;
+      const myTeam = seatToTeam(mySeat);
+      return seatToTeam(seatIdx) === myTeam && Boolean(room.premadeTeams?.[myTeam]);
+    };
 
     const displayNameForSeat = (seatIdx: SeatIndex): string => {
       const s = room.seats[seatIdx];
-      if (!anonymize) return s.username ?? `Joueur ${seatIdx + 1}`;
-      if (mySeat !== null && seatIdx === mySeat) return s.username ?? `Joueur ${seatIdx + 1}`;
+      if (isVisibleToViewer(seatIdx)) return s.username ?? `Joueur ${seatIdx + 1}`;
       return `Joueur ${seatIdx + 1}`;
     };
 
     const publicSeats = room.seats.map((s) => {
-      if (!anonymize || (mySeat !== null && s.seat === mySeat)) {
+      if (isVisibleToViewer(s.seat)) {
         return s;
       }
       return {
@@ -1094,7 +1104,7 @@ export class GameRoom extends DurableObject<Env> {
     let publicLastAction = room.lastActionText;
     if (anonymize && publicLastAction) {
       for (const s of room.seats) {
-        if (mySeat !== null && s.seat === mySeat) continue;
+        if (isVisibleToViewer(s.seat)) continue;
         if (s.username) {
           publicLastAction = publicLastAction.split(s.username).join(`Joueur ${s.seat + 1}`);
         }
