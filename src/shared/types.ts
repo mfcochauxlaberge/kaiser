@@ -184,6 +184,27 @@ export interface LeaderboardEntry {
   rankedLost: number;
 }
 
+export interface StandoutPlayer {
+  id: string;
+  name: string;
+  elo: number;
+  recentPlayed: number;
+  recentWon: number;
+  recentLost: number;
+  recentEloDelta: number;
+}
+
+export interface GlobalStats {
+  totalUsers: number;
+  newUsers30d: number;
+  gamesTotal: number;
+  games12m: number;
+  games30d: number;
+  games24h: number;
+  standoutWindowDays: number;
+  standoutPlayers: StandoutPlayer[];
+}
+
 export interface ProfileEloPoint {
   gameId: string;
   gameCode: string;

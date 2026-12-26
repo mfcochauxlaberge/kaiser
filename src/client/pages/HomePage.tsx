@@ -23,9 +23,12 @@ import {
   Lock,
   Globe,
   X,
+  BarChart3,
+  Flame,
 } from 'lucide-react';
 import type {
   GameListItem,
+  GlobalStats,
   LeaderboardEntry,
   MatchmakerServerMessage,
   PartyMemberInfo,
@@ -34,6 +37,7 @@ import type {
 import {
   apiCreateGame,
   apiGetGames,
+  apiGetGlobalStats,
   apiGetLeaderboard,
   apiJoinGameWithParty,
   apiLogout,
@@ -95,6 +99,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activeGames, setActiveGames] = useState<GameListItem[]>([]);
   const [finishedGames, setFinishedGames] = useState<GameListItem[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [globalStats, setGlobalStats] = useState<GlobalStats | null>(null);
   const [loadingLists, setLoadingLists] = useState(true);
   const [installPrompt, setInstallPrompt] = useState<{
     prompt: () => Promise<void>;
@@ -125,14 +130,16 @@ export const HomePage: React.FC<HomePageProps> = ({
   const loadData = async () => {
     setLoadingLists(true);
     try {
-      const [aRes, fRes, lRes] = await Promise.all([
+      const [aRes, fRes, lRes, sRes] = await Promise.all([
         apiGetGames('active'),
         apiGetGames('finished'),
         apiGetLeaderboard(),
+        apiGetGlobalStats(),
       ]);
       setActiveGames(aRes.games);
       setFinishedGames(fRes.games);
       setLeaderboard(lRes.entries);
+      setGlobalStats(sRes.stats);
     } catch {
       // ignore transient error
     } finally {
@@ -595,6 +602,108 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Global Community Stats Section */}
+        {globalStats && (
+          <section className="rounded-3xl bg-white/95 border border-stone-200/90 p-5 sm:p-6 shadow-lg shadow-stone-300/20 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-teal-600" />
+                Statistiques générales
+              </h3>
+              <span className="text-xs text-stone-400 font-semibold">
+                Activité de la communauté Kaiser
+              </span>
+            </div>
+
+            {/* Players & Games Counters */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              <div className="rounded-2xl bg-teal-50/70 border border-teal-200/80 p-3">
+                <div className="text-[11px] font-semibold text-teal-800">Joueurs inscrits</div>
+                <div className="font-mono text-2xl font-extrabold text-teal-950 mt-0.5">
+                  {globalStats.totalUsers}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200/80 p-3">
+                <div className="text-[11px] font-semibold text-emerald-800">Nouveaux (30 j)</div>
+                <div className="font-mono text-2xl font-extrabold text-emerald-950 mt-0.5">
+                  +{globalStats.newUsers30d}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-stone-50 border border-stone-200/80 p-3">
+                <div className="text-[11px] font-semibold text-stone-500">Parties totales</div>
+                <div className="font-mono text-2xl font-extrabold text-stone-900 mt-0.5">
+                  {globalStats.gamesTotal}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-stone-50 border border-stone-200/80 p-3">
+                <div className="text-[11px] font-semibold text-stone-500">12 derniers mois</div>
+                <div className="font-mono text-2xl font-extrabold text-stone-900 mt-0.5">
+                  {globalStats.games12m}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-amber-50/70 border border-amber-200/80 p-3">
+                <div className="text-[11px] font-semibold text-amber-800">Dernier mois</div>
+                <div className="font-mono text-2xl font-extrabold text-amber-950 mt-0.5">
+                  {globalStats.games30d}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-3">
+                <div className="text-[11px] font-semibold text-indigo-800">Dernières 24 h</div>
+                <div className="font-mono text-2xl font-extrabold text-indigo-950 mt-0.5">
+                  {globalStats.games24h}
+                </div>
+              </div>
+            </div>
+
+            {/* Top 3 Standout Humans */}
+            {globalStats.standoutPlayers.length > 0 && (
+              <div className="pt-2 border-t border-stone-100 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-stone-700 inline-flex items-center gap-1.5">
+                    <Flame className="w-4 h-4 text-amber-500" />
+                    Joueurs en vedette ({globalStats.standoutWindowDays} derniers jours)
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {globalStats.standoutPlayers.map((p, idx) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => onOpenProfile('user', p.id)}
+                      className="rounded-2xl bg-stone-50/90 hover:bg-teal-50/70 border border-stone-200 hover:border-teal-300 p-3.5 text-left transition flex items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-lg shrink-0">
+                          {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-bold text-stone-900 text-sm truncate">{p.name}</div>
+                          <div className="text-[11px] font-mono text-stone-500">
+                            <span className="text-teal-700 font-bold">{p.recentWon}V</span>
+                            <span className="mx-0.5">/</span>
+                            <span className="text-rose-600 font-bold">{p.recentLost}D</span>
+                            <span className="mx-1.5 text-stone-300">·</span>
+                            <span className="text-amber-800 font-bold">{p.elo} Elo</span>
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`font-mono text-xs font-extrabold px-2 py-1 rounded-lg shrink-0 ${
+                          p.recentEloDelta >= 0
+                            ? 'bg-teal-100 text-teal-800'
+                            : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {p.recentEloDelta >= 0 ? `+${p.recentEloDelta}` : p.recentEloDelta}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Lists Section: Active Games / History / Leaderboard */}
         <div className="rounded-3xl bg-white/95 border border-stone-200/90 p-5 sm:p-6 shadow-lg shadow-stone-300/25">

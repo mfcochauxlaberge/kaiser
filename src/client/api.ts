@@ -2,6 +2,7 @@ import type {
   AIModelSummary,
   CompetitorProfile,
   GameListItem,
+  GlobalStats,
   LeaderboardEntry,
   UserProfile,
 } from '../shared/types';
@@ -95,6 +96,10 @@ export async function apiGetProfile(
   id: string
 ): Promise<{ profile: CompetitorProfile }> {
   return apiFetch(`/api/profile/${encodeURIComponent(type)}/${encodeURIComponent(id)}`);
+}
+
+export async function apiGetGlobalStats(): Promise<{ stats: GlobalStats }> {
+  return apiFetch('/api/stats');
 }
 
 export function buildMatchmakingWsUrl(party?: string, createIfMissing?: boolean): string {

@@ -4,10 +4,12 @@ import type {
   GameListItem,
   GameMode,
   GameStatus,
+  GlobalStats,
   LeaderboardEntry,
   ProfileEloPoint,
   ProfileRecentGame,
   SeatIndex,
+  StandoutPlayer,
   TeamIndex,
 } from '../shared/types';
 import {
@@ -279,6 +281,107 @@ export default {
         }
         models.sort((a, b) => b.elo - a.elo || a.name.localeCompare(b.name));
         return json({ models });
+      }
+
+      // ===== GLOBAL COMMUNITY STATS =====
+      if (pathname === '/api/stats' && request.method === 'GET') {
+        const now = Date.now();
+        const ts24h = now - 24 * 60 * 60 * 1000;
+        const ts7d = now - 7 * 24 * 60 * 60 * 1000;
+        const ts30d = now - 30 * 24 * 60 * 60 * 1000;
+        const ts12m = now - 365 * 24 * 60 * 60 * 1000;
+
+        const [userCounts, gameCounts, recent7dRows, recent30dRows] = await Promise.all([
+          env.DB.prepare(
+            `SELECT COUNT(*) AS total_users,
+                    SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS new_30d
+             FROM users`
+          )
+            .bind(ts30d)
+            .first() as Promise<{ total_users?: number; new_30d?: number } | null>,
+          env.DB.prepare(
+            `SELECT COUNT(*) AS total_games,
+                    SUM(CASE WHEN COALESCE(finished_at, created_at) >= ? THEN 1 ELSE 0 END) AS games_12m,
+                    SUM(CASE WHEN COALESCE(finished_at, created_at) >= ? THEN 1 ELSE 0 END) AS games_30d,
+                    SUM(CASE WHEN COALESCE(finished_at, created_at) >= ? THEN 1 ELSE 0 END) AS games_24h
+             FROM games
+             WHERE status = 'finished'`
+          )
+            .bind(ts12m, ts30d, ts24h)
+            .first() as Promise<{
+            total_games?: number;
+            games_12m?: number;
+            games_30d?: number;
+            games_24h?: number;
+          } | null>,
+          env.DB.prepare(
+            `SELECT eh.entity_id AS user_id, u.username, u.elo,
+                    COUNT(*) AS played,
+                    SUM(CASE WHEN (eh.seat % 2) = g.winning_team THEN 1 ELSE 0 END) AS won,
+                    SUM(eh.delta) AS elo_delta
+             FROM elo_history eh
+             JOIN users u ON u.id = eh.entity_id
+             JOIN games g ON g.id = eh.game_id
+             WHERE eh.entity_type = 'user' AND COALESCE(g.finished_at, eh.created_at) >= ?
+             GROUP BY eh.entity_id`
+          )
+            .bind(ts7d)
+            .all(),
+          env.DB.prepare(
+            `SELECT eh.entity_id AS user_id, u.username, u.elo,
+                    COUNT(*) AS played,
+                    SUM(CASE WHEN (eh.seat % 2) = g.winning_team THEN 1 ELSE 0 END) AS won,
+                    SUM(eh.delta) AS elo_delta
+             FROM elo_history eh
+             JOIN users u ON u.id = eh.entity_id
+             JOIN games g ON g.id = eh.game_id
+             WHERE eh.entity_type = 'user' AND COALESCE(g.finished_at, eh.created_at) >= ?
+             GROUP BY eh.entity_id`
+          )
+            .bind(ts30d)
+            .all(),
+        ]);
+
+        const rows7d = (recent7dRows.results ?? []) as Array<Record<string, unknown>>;
+        const rows30d = (recent30dRows.results ?? []) as Array<Record<string, unknown>>;
+        const use7d = rows7d.length >= 3;
+        const chosenRows = use7d ? rows7d : rows30d;
+        const standoutWindowDays = use7d ? 7 : 30;
+
+        const standoutPlayers: StandoutPlayer[] = chosenRows
+          .map((r) => {
+            const played = Number(r.played ?? 0);
+            const won = Number(r.won ?? 0);
+            const lost = Math.max(0, played - won);
+            const eloDelta = Number(r.elo_delta ?? 0);
+            const score = eloDelta + won * 6 + Math.min(played, 10) * 1.5;
+            return {
+              id: String(r.user_id),
+              name: String(r.username),
+              elo: Number(r.elo ?? 1200),
+              recentPlayed: played,
+              recentWon: won,
+              recentLost: lost,
+              recentEloDelta: eloDelta,
+              _score: score,
+            };
+          })
+          .sort((a, b) => b._score - a._score || b.elo - a.elo)
+          .slice(0, 3)
+          .map(({ _score: _unused, ...p }) => p);
+
+        const stats: GlobalStats = {
+          totalUsers: Number(userCounts?.total_users ?? 0),
+          newUsers30d: Number(userCounts?.new_30d ?? 0),
+          gamesTotal: Number(gameCounts?.total_games ?? 0),
+          games12m: Number(gameCounts?.games_12m ?? 0),
+          games30d: Number(gameCounts?.games_30d ?? 0),
+          games24h: Number(gameCounts?.games_24h ?? 0),
+          standoutWindowDays,
+          standoutPlayers,
+        };
+
+        return json({ stats });
       }
 
       // ===== COMPETITOR PROFILE (USER OR AI) =====
