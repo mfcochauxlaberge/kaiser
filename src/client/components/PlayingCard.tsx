@@ -4,9 +4,17 @@ import {
   type Card,
   formatCardLabelFr,
   PENALTY_CARD_ID,
+  type Suit,
   SUIT_COLORS,
 } from '../../shared/types';
 import { SuitEmblem } from './SuitEmblem';
+
+const TRUMP_TINT_GRADIENT: Record<Suit, string> = {
+  FR: 'linear-gradient(145deg, #fff5f5 0%, #fee2e2 55%, #fecaca 100%)',
+  RU: 'linear-gradient(145deg, #f3fdf6 0%, #dcfce7 55%, #bbf7d0 100%)',
+  DE: 'linear-gradient(145deg, #fdf8f0 0%, #f3dfc6 55%, #e6c49c 100%)',
+  EN: 'linear-gradient(145deg, #f5f9ff 0%, #dbeafe 55%, #bfdbfe 100%)',
+};
 
 interface PlayingCardProps {
   card: Card;
@@ -14,6 +22,7 @@ interface PlayingCardProps {
   playable?: boolean;
   disabled?: boolean;
   highlighted?: boolean;
+  isTrump?: boolean;
   className?: string;
   style?: React.CSSProperties;
   onClick?: () => void;
@@ -32,11 +41,14 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   playable = false,
   disabled = false,
   highlighted = false,
+  isTrump = false,
   className = '',
   style,
   onClick,
 }) => {
   const palette = SUIT_COLORS[card.suit];
+  const cardBackground = isTrump ? TRUMP_TINT_GRADIENT[card.suit] : '#fdf8ec';
+  const cardBorder = isTrump ? `1.5px solid ${palette.main}88` : '1.5px solid #c7b89c';
   const isLeader = card.rank === '0';
   const isBonus = card.id === BONUS_CARD_ID; // Maréchal (+5)
   const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier (-3)
@@ -62,7 +74,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       return (
         <div
           style={{
-            background: '#fdf8ec',
+            background: cardBackground,
             border: `1.5px solid ${palette.main}`,
             ...style,
           }}
@@ -90,8 +102,8 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     return (
       <div
         style={{
-          background: '#fdf8ec',
-          border: '1px solid #c7b89c',
+          background: cardBackground,
+          border: isTrump ? `1px solid ${palette.main}99` : '1px solid #c7b89c',
           color: palette.dark,
           fontFamily: "Georgia, 'Times New Roman', serif",
           ...style,
@@ -130,7 +142,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         onClick={playable ? onClick : undefined}
         title={tooltip}
         style={{
-          background: '#fdf8ec',
+          background: cardBackground,
           border: `2px solid ${palette.main}`,
           ...style,
         }}
@@ -162,8 +174,8 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       onClick={playable ? onClick : undefined}
       title={tooltip}
       style={{
-        background: '#fdf8ec',
-        border: '1.5px solid #c7b89c',
+        background: cardBackground,
+        border: cardBorder,
         color: palette.dark,
         fontFamily: "Georgia, 'Times New Roman', serif",
         ...style,

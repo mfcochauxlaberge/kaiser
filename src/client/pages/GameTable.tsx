@@ -618,7 +618,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                               isWinner ? 'bg-amber-50/90 ring-1 ring-amber-300' : ''
                             }`}
                           >
-                            <PlayingCard card={tc.card} size="xs" highlighted={isWinner} />
+                            <PlayingCard
+                              card={tc.card}
+                              size="xs"
+                              highlighted={isWinner}
+                              isTrump={
+                                (roundSummary?.trumpSuit ??
+                                  (roundNum === state.roundNumber ? state.trumpSuit : null)) ===
+                                tc.card.suit
+                              }
+                            />
                             <span
                               className={`text-[10px] truncate max-w-full ${
                                 isWinner ? 'font-bold text-stone-900' : 'text-stone-500'
@@ -900,6 +909,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(topSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === topSeat}
+                        isTrump={state.trumpSuit === getTrickCardForSeat(topSeat)!.suit}
                       />
                     </div>
                   </div>
@@ -913,6 +923,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(bottomSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === bottomSeat}
+                        isTrump={state.trumpSuit === getTrickCardForSeat(bottomSeat)!.suit}
                       />
                     </div>
                   </div>
@@ -926,6 +937,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(leftSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === leftSeat}
+                        isTrump={state.trumpSuit === getTrickCardForSeat(leftSeat)!.suit}
                       />
                     </div>
                   </div>
@@ -939,6 +951,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(rightSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === rightSeat}
+                        isTrump={state.trumpSuit === getTrickCardForSeat(rightSeat)!.suit}
                       />
                     </div>
                   </div>
@@ -1067,6 +1080,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                           size="fan"
                           playable={isLegal}
                           disabled={isForbidden}
+                          isTrump={state.trumpSuit === card.suit}
                           onClick={
                             isLegal
                               ? () => onSend({ type: 'play_card', cardId: card.id })
