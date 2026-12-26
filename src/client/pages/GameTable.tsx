@@ -1436,7 +1436,7 @@ export const GameTable: React.FC<GameTableProps> = ({
 
           {/* Emoji Reaction Bar directly beneath the game table (no white background) */}
           {!state.isSpectator && (
-            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 py-1">
+            <div className="flex items-center justify-center gap-1 sm:gap-2 px-1 py-1">
               {GAME_EMOJIS.map((item) => (
                 <button
                   key={item.emoji}
@@ -1444,7 +1444,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   title={item.label}
                   aria-label={item.label}
                   onClick={() => onSend({ type: 'send_emoji', emoji: item.emoji })}
-                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-full hover:bg-stone-900/5 active:scale-90 flex items-center justify-center text-2xl sm:text-[26px] transition cursor-pointer select-none"
+                  className="w-9 h-9 sm:w-11 sm:h-11 rounded-full hover:bg-stone-900/5 active:scale-90 flex items-center justify-center text-2xl sm:text-[26px] transition cursor-pointer select-none"
                 >
                   {item.emoji}
                 </button>
