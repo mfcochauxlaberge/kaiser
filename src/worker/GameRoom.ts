@@ -1,9 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   BONUS_CARD_ID,
-  BOT_LEVEL_LABELS_FR,
   type BidEntry,
-  type BotLevel,
   type Card,
   type ClientMessage,
   COMPETITIVE_TURN_TIMEOUT_MS,
@@ -28,7 +26,6 @@ import {
   type TeamIndex,
   type TrickCard,
 } from '../shared/types';
-import { chooseBotBid, chooseBotCard } from './bot';
 import { computeTeamEloUpdates, DEFAULT_ELO, type EloSeatInput } from './elo';
 import type { Env } from './env';
 import {
@@ -41,7 +38,13 @@ import {
   nextSeat,
   seatToTeam,
 } from './kaiser';
-import { safeChooseModelBid, safeChooseModelCard, syncAIModelsToD1 } from './models';
+import {
+  AI_MODELS,
+  getAIModel,
+  safeChooseModelBid,
+  safeChooseModelCard,
+  syncAIModelsToD1,
+} from './models';
 
 interface SocketMeta {
   userId: string;
@@ -93,13 +96,8 @@ interface InternalRoomState {
   pendingAlarmAt: number | null;
   userBidStats: Record<string, { bidsWon: number; bidsMade: number }>;
   premadeTeams?: [boolean, boolean];
+  anonymizePlayers?: boolean;
 }
-
-const BOT_NAMES: Record<BotLevel, string[]> = {
-  bad: ['Bot Gaston', 'Bot Ti-Jos', 'Bot Ginette', 'Bot Fernand'],
-  good: ['Bot Céline', 'Bot Robert', 'Bot Lise', 'Bot Marcel'],
-  very_good: ['Bot Maurice', 'Bot Diane', 'Bot Normand', 'Bot Claire'],
-};
 
 function createEmptySeats(): [SeatInfo, SeatInfo, SeatInfo, SeatInfo] {
   return [0, 1, 2, 3].map((i) => ({
@@ -128,7 +126,10 @@ export class GameRoom extends DurableObject<Env> {
     const stored = await this.ctx.storage.get<InternalRoomState>('room');
     if (stored) {
       if (!Array.isArray(stored.tricksHistory)) stored.tricksHistory = [];
-      if (!stored.mode) stored.mode = 'casual';
+      if (!stored.mode) stored.mode = 'competitive';
+      if (stored.anonymizePlayers === undefined) {
+        stored.anonymizePlayers = stored.mode === 'competitive';
+      }
       if (stored.forfeitTeam === undefined) stored.forfeitTeam = null;
       if (!Array.isArray(stored.eloChanges)) stored.eloChanges = [];
       if (!Array.isArray(stored.readyForNextRoundSeats)) stored.readyForNextRoundSeats = [];
@@ -155,6 +156,7 @@ export class GameRoom extends DurableObject<Env> {
         code: string;
         hostUserId: string;
         hostUsername: string;
+        hostElo?: number;
       };
       const seats = createEmptySeats();
       seats[0] = {
@@ -166,14 +168,15 @@ export class GameRoom extends DurableObject<Env> {
         isBot: false,
         botLevel: null,
         modelId: null,
-        elo: null,
+        elo: body.hostElo ?? DEFAULT_ELO,
         connected: false,
       };
       this.room = {
         initialized: true,
         gameId: body.gameId,
         code: body.code,
-        mode: 'casual',
+        mode: 'competitive',
+        anonymizePlayers: false,
         status: 'waiting',
         hostUserId: body.hostUserId,
         hostUsername: body.hostUsername,
@@ -250,6 +253,7 @@ export class GameRoom extends DurableObject<Env> {
         gameId: body.gameId,
         code: body.code,
         mode: 'competitive',
+        anonymizePlayers: true,
         premadeTeams: body.premadeTeams ?? [false, false],
         status: 'waiting',
         hostUserId: body.hostUserId,
@@ -406,71 +410,44 @@ export class GameRoom extends DurableObject<Env> {
         return;
       }
 
-      // AI Model from models/ folder (competitive mode)
-      if (seatInfo.modelId) {
-        if (room.phase === 'bidding') {
-          const decision = safeChooseModelBid(seatInfo.modelId, {
-            seat,
-            dealerSeat: room.dealerSeat,
-            bids: room.bids,
-            highestBid: room.highestBid,
-            hand: room.hands[seat],
-            scores: room.scores,
-            roundNumber: room.roundNumber,
-            targetScore: TARGET_SCORE,
-          });
-          await this.applyBid(seat, decision.pass, decision.amount, false, false);
-        } else if (room.phase === 'playing') {
-          const legalCardIds = getLegalCardIds(room.hands[seat], room.currentTrick);
-          const cardId = safeChooseModelCard(seatInfo.modelId, {
-            seat,
-            dealerSeat: room.dealerSeat,
-            bidderSeat: room.highestBid ? room.highestBid.seat : room.dealerSeat,
-            bidAmount: room.highestBid ? room.highestBid.amount : 1,
-            hand: room.hands[seat],
-            legalCardIds,
-            trumpSuit: room.trumpSuit,
-            currentTrick: room.currentTrick,
-            trickNumber: room.trickNumber,
-            tricksWon: room.tricksWon,
-            tricksHistory: room.tricksHistory,
-            playedCards: room.playedCards,
-            scores: room.scores,
-            roundNumber: room.roundNumber,
-            targetScore: TARGET_SCORE,
-            capturedBonusTeam: room.capturedFiveHeartsTeam,
-            capturedPenaltyTeam: room.capturedThreeSpadesTeam,
-          });
-          await this.applyPlayCard(seat, cardId, false);
-        }
-        return;
-      }
-
-      const botLevel: BotLevel = seatInfo.isBot && seatInfo.botLevel ? seatInfo.botLevel : 'good';
-
+      // AI Model from models/ folder
+      const effectiveModelId = seatInfo.modelId ?? AI_MODELS[0].id;
       if (room.phase === 'bidding') {
-        const decision = chooseBotBid({
-          level: botLevel,
+        const decision = safeChooseModelBid(effectiveModelId, {
           seat,
           dealerSeat: room.dealerSeat,
-          bidsCount: room.bids.length,
-          hand: room.hands[seat],
+          bids: room.bids,
           highestBid: room.highestBid,
+          hand: room.hands[seat],
+          scores: room.scores,
+          roundNumber: room.roundNumber,
+          targetScore: TARGET_SCORE,
         });
         await this.applyBid(seat, decision.pass, decision.amount, false, false);
       } else if (room.phase === 'playing') {
-        const card = chooseBotCard(botLevel, {
+        const legalCardIds = getLegalCardIds(room.hands[seat], room.currentTrick);
+        const cardId = safeChooseModelCard(effectiveModelId, {
           seat,
-          hand: room.hands[seat],
-          trumpSuit: room.trumpSuit,
-          noTrump: room.noTrump,
-          trickNumber: room.trickNumber,
-          currentTrick: room.currentTrick,
-          playedCards: room.playedCards,
+          dealerSeat: room.dealerSeat,
           bidderSeat: room.highestBid ? room.highestBid.seat : room.dealerSeat,
+          bidAmount: room.highestBid ? room.highestBid.amount : 1,
+          hand: room.hands[seat],
+          legalCardIds,
+          trumpSuit: room.trumpSuit,
+          currentTrick: room.currentTrick,
+          trickNumber: room.trickNumber,
+          tricksWon: room.tricksWon,
+          tricksHistory: room.tricksHistory,
+          playedCards: room.playedCards,
+          scores: room.scores,
+          roundNumber: room.roundNumber,
+          targetScore: TARGET_SCORE,
+          capturedBonusTeam: room.capturedFiveHeartsTeam,
+          capturedPenaltyTeam: room.capturedThreeSpadesTeam,
         });
-        await this.applyPlayCard(seat, card.id, false);
+        await this.applyPlayCard(seat, cardId, false);
       }
+      return;
     }
   }
 
@@ -502,6 +479,9 @@ export class GameRoom extends DurableObject<Env> {
             s.connected = false;
           }
         }
+        const userRow = (await this.env.DB.prepare('SELECT elo FROM users WHERE id = ?')
+          .bind(meta.userId)
+          .first()) as { elo?: number } | null;
         room.seats[msg.seat] = {
           seat: msg.seat,
           team: seatToTeam(msg.seat),
@@ -511,7 +491,7 @@ export class GameRoom extends DurableObject<Env> {
           isBot: false,
           botLevel: null,
           modelId: null,
-          elo: null,
+          elo: Number(userRow?.elo ?? DEFAULT_ELO),
           connected: true,
         };
         room.lastActionText = `${meta.username} s'est assis au siège ${msg.seat + 1}.`;
@@ -544,8 +524,9 @@ export class GameRoom extends DurableObject<Env> {
           this.sendError(ws, 'Siège invalide.');
           return;
         }
-        if (!['bad', 'good', 'very_good'].includes(msg.level)) {
-          this.sendError(ws, 'Niveau de bot invalide.');
+        const model = getAIModel(msg.modelId);
+        if (!model) {
+          this.sendError(ws, 'Modèle IA invalide.');
           return;
         }
         const target = room.seats[msg.seat];
@@ -553,24 +534,32 @@ export class GameRoom extends DurableObject<Env> {
           this.sendError(ws, 'Un joueur humain occupe déjà ce siège.');
           return;
         }
-        const usedNames = new Set(room.seats.map((s) => s.username).filter(Boolean));
-        const pool = BOT_NAMES[msg.level];
-        const botName =
-          pool.find((n) => !usedNames.has(n)) ??
-          `Bot ${msg.seat + 1} (${BOT_LEVEL_LABELS_FR[msg.level]})`;
+        const alreadySeated = room.seats.some(
+          (s) => s.seat !== msg.seat && s.occupied && s.modelId === model.id
+        );
+        if (alreadySeated) {
+          this.sendError(ws, `${model.name} est déjà assis à cette table.`);
+          return;
+        }
+        await syncAIModelsToD1(this.env);
+        const modelRow = (await this.env.DB.prepare('SELECT elo FROM ai_models WHERE id = ?')
+          .bind(model.id)
+          .first()) as { elo?: number } | null;
+        const modelElo = Number(modelRow?.elo ?? DEFAULT_ELO);
+
         room.seats[msg.seat] = {
           seat: msg.seat,
           team: seatToTeam(msg.seat),
           occupied: true,
           userId: null,
-          username: botName,
+          username: model.name,
           isBot: true,
-          botLevel: msg.level,
-          modelId: null,
-          elo: null,
+          botLevel: null,
+          modelId: model.id,
+          elo: modelElo,
           connected: true,
         };
-        room.lastActionText = `${botName} (${BOT_LEVEL_LABELS_FR[msg.level]}) ajouté au siège ${msg.seat + 1}.`;
+        room.lastActionText = `${model.name} (${modelElo} Elo) ajouté au siège ${msg.seat + 1}.`;
         await this.saveRoom();
         await this.syncPlayersToD1();
         this.broadcastState();
@@ -1065,9 +1054,10 @@ export class GameRoom extends DurableObject<Env> {
       legalCardIds = getLegalCardIds(myHand, room.currentTrick);
     }
 
-    // In competitive mode while the match is in progress, anonymize all other players (human & AI alike),
-    // EXCEPT a premade duo partner who joined the queue with you.
-    const anonymize = room.mode === 'competitive' && room.status !== 'finished';
+    // In matchmaking competitive mode while the match is in progress, anonymize all other players
+    // (human & AI alike), EXCEPT a premade duo partner who joined the queue with you.
+    // Custom lobby games (anonymizePlayers === false) always show real player & AI names.
+    const anonymize = Boolean(room.anonymizePlayers) && room.status !== 'finished';
     const isVisibleToViewer = (seatIdx: SeatIndex): boolean => {
       if (!anonymize) return true;
       if (mySeat === null) return false;
@@ -1114,7 +1104,7 @@ export class GameRoom extends DurableObject<Env> {
     return {
       gameId: room.gameId,
       code: room.code,
-      mode: room.mode ?? 'casual',
+      mode: room.mode ?? 'competitive',
       status: room.status,
       hostUserId: room.hostUserId,
       targetScore: TARGET_SCORE,

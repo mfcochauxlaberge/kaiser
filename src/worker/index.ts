@@ -1,5 +1,5 @@
 import type {
-  BotLevel,
+  AIModelSummary,
   GameListItem,
   GameMode,
   GameStatus,
@@ -259,6 +259,25 @@ export default {
         return json({ entries });
       }
 
+      // ===== AI MODELS LIST =====
+      if (pathname === '/api/models' && request.method === 'GET') {
+        await syncAIModelsToD1(env);
+        const registeredIds = new Set(AI_MODELS.map((m) => m.id));
+        const { results } = await env.DB.prepare('SELECT id, name, elo FROM ai_models').all();
+        const models: AIModelSummary[] = [];
+        for (const r of (results ?? []) as Array<Record<string, unknown>>) {
+          const id = String(r.id);
+          if (!registeredIds.has(id)) continue;
+          models.push({
+            id,
+            name: String(r.name),
+            elo: Number(r.elo ?? 1200),
+          });
+        }
+        models.sort((a, b) => b.elo - a.elo || a.name.localeCompare(b.name));
+        return json({ models });
+      }
+
       // ===== COMPETITIVE MATCHMAKING WS =====
       if (pathname === '/api/matchmaking/ws') {
         const user = await getAuthenticatedUser(env, request);
@@ -294,13 +313,13 @@ export default {
 
         const now = Date.now();
         await env.DB.prepare(
-          `INSERT INTO games (id, code, status, host_user_id, created_at, last_activity_at)
-           VALUES (?, ?, 'waiting', ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, host_user_id, created_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'waiting', ?, ?, ?)`
         )
           .bind(gameId, code, user.id, now, now)
           .run();
 
-        // Initialize Durable Object room
+        // Initialize Durable Object room (custom competitive lobby)
         const doId = env.GAME_ROOM.idFromName(code);
         const stub = env.GAME_ROOM.get(doId);
         const initRes = await stub.fetch('https://room.internal/init', {
@@ -311,6 +330,7 @@ export default {
             code,
             hostUserId: user.id,
             hostUsername: user.username,
+            hostElo: user.elo,
           }),
         });
         if (!initRes.ok) {
@@ -355,7 +375,7 @@ export default {
               seat: Number(p.seat) as SeatIndex,
               username: String(p.username),
               isBot: Number(p.is_bot) === 1,
-              botLevel: (p.bot_level as BotLevel | null) ?? null,
+              botLevel: (p.bot_level as string | null) ?? null,
               team: Number(p.team) as TeamIndex,
             });
             playersByGame.set(gid, list);
@@ -363,9 +383,9 @@ export default {
 
           for (const g of gameRows as Array<Record<string, unknown>>) {
             const gid = String(g.id);
-            const gMode = String(g.mode ?? 'casual') as GameMode;
+            const gMode = String(g.mode ?? 'competitive') as GameMode;
             const gStatus = String(g.status) as GameStatus;
-            const hideCompetitivePlayers = gMode === 'competitive' && gStatus !== 'finished';
+            const hideCompetitivePlayers = gMode === 'competitive' && gStatus === 'playing';
             const rawPlayers = playersByGame.get(gid) ?? [];
             games.push({
               id: gid,

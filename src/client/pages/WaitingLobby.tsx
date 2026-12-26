@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Bot,
@@ -6,19 +6,20 @@ import {
   Copy,
   Play,
   Trash2,
+  Trophy,
   UserCheck,
   Users,
   Link2,
   Armchair,
 } from 'lucide-react';
 import {
-  BOT_LEVEL_LABELS_FR,
-  type BotLevel,
+  type AIModelSummary,
   type ClientMessage,
   type PublicGameState,
   type SeatIndex,
   SEAT_LABELS_FR,
 } from '../../shared/types';
+import { apiGetModels } from '../api';
 import { SuitEmblem } from '../components/SuitEmblem';
 
 interface WaitingLobbyProps {
@@ -28,8 +29,6 @@ interface WaitingLobbyProps {
   onLeavePage: () => void;
 }
 
-const BOT_LEVELS: BotLevel[] = ['bad', 'good', 'very_good'];
-
 export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
   state,
   currentUserId,
@@ -38,12 +37,27 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
 }) => {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [selectedBotLevel, setSelectedBotLevel] = useState<Record<number, BotLevel>>({
-    0: 'good',
-    1: 'good',
-    2: 'good',
-    3: 'good',
-  });
+  const [models, setModels] = useState<AIModelSummary[]>([]);
+  const [selectedModelBySeat, setSelectedModelBySeat] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    let active = true;
+    apiGetModels()
+      .then((res) => {
+        if (active) setModels(res.models);
+      })
+      .catch(() => {
+        // ignore
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const seatedModelIds = new Set(
+    state.seats.filter((s) => s.occupied && s.modelId).map((s) => s.modelId as string)
+  );
+  const availableModels = models.filter((m) => !seatedModelIds.has(m.id));
 
   const inviteUrl = `${window.location.origin}/partie/${state.code}`;
   const allOccupied = state.seats.every((s) => s.occupied);
@@ -67,7 +81,11 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
     const seat = state.seats[seatIndex];
     const isMe = !seat.isBot && seat.userId === currentUserId;
     const isTeamA = seat.team === 0;
-    const level = selectedBotLevel[seatIndex] ?? 'good';
+    const currentSelection = selectedModelBySeat[seatIndex];
+    const chosenModelId =
+      currentSelection && availableModels.some((m) => m.id === currentSelection)
+        ? currentSelection
+        : (availableModels[0]?.id ?? '');
 
     return (
       <div
@@ -121,12 +139,19 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-stone-500">
-                  {seat.isBot && seat.botLevel
-                    ? `Bot · Niveau : ${BOT_LEVEL_LABELS_FR[seat.botLevel]}`
-                    : seat.userId === state.hostUserId
-                      ? 'Hôte de la partie'
-                      : 'Joueur'}
+                <div className="text-xs text-stone-500 flex items-center gap-1.5">
+                  <span>
+                    {seat.isBot
+                      ? 'IA classée'
+                      : seat.userId === state.hostUserId
+                        ? 'Hôte de la partie'
+                        : 'Joueur'}
+                  </span>
+                  {seat.elo !== null && (
+                    <span className="font-mono font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded text-[10px]">
+                      {seat.elo} Elo
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -148,7 +173,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
                 className="w-full rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold py-2 transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Retirer le bot
+                Retirer l&apos;IA
               </button>
             )}
           </div>
@@ -166,34 +191,46 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
             <div className="pt-2 border-t border-stone-200 space-y-2">
               <div className="text-[11px] font-semibold text-stone-500 flex items-center gap-1">
                 <Bot className="w-3.5 h-3.5 text-amber-600" />
-                Ou ajouter un bot :
+                Ou ajouter une IA classée :
               </div>
-              <div className="flex gap-1.5">
-                <select
-                  aria-label={`Niveau du bot pour le siège ${seatIndex + 1}`}
-                  value={level}
-                  onChange={(e) =>
-                    setSelectedBotLevel((prev) => ({
-                      ...prev,
-                      [seatIndex]: e.target.value as BotLevel,
-                    }))
-                  }
-                  className="flex-1 rounded-xl bg-white border border-stone-200 px-2.5 py-1.5 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                >
-                  {BOT_LEVELS.map((lvl) => (
-                    <option key={lvl} value={lvl}>
-                      {BOT_LEVEL_LABELS_FR[lvl]}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => onSend({ type: 'add_bot', seat: seatIndex, level })}
-                  className="rounded-xl bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 px-3 py-1.5 text-xs font-bold transition cursor-pointer"
-                >
-                  + Bot
-                </button>
-              </div>
+              {availableModels.length > 0 ? (
+                <div className="flex gap-1.5">
+                  <select
+                    aria-label={`Modèle IA pour le siège ${seatIndex + 1}`}
+                    value={chosenModelId}
+                    onChange={(e) =>
+                      setSelectedModelBySeat((prev) => ({
+                        ...prev,
+                        [seatIndex]: e.target.value,
+                      }))
+                    }
+                    className="flex-1 min-w-0 rounded-xl bg-white border border-stone-200 px-2.5 py-1.5 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  >
+                    {availableModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.elo} Elo)
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!chosenModelId}
+                    onClick={() =>
+                      chosenModelId &&
+                      onSend({ type: 'add_bot', seat: seatIndex, modelId: chosenModelId })
+                    }
+                    className="rounded-xl bg-amber-100 hover:bg-amber-200 disabled:opacity-40 border border-amber-300 text-amber-900 px-3 py-1.5 text-xs font-bold transition cursor-pointer shrink-0"
+                  >
+                    + IA
+                  </button>
+                </div>
+              ) : (
+                <div className="text-[11px] text-stone-400 italic">
+                  {models.length === 0
+                    ? 'Chargement des IA…'
+                    : 'Toutes les IA disponibles sont déjà assises.'}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -241,7 +278,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
               className="flex items-center gap-2 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-teal-800 transition cursor-pointer"
             >
               {copiedLink ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
-              {copiedLink ? 'Lien copié !' : "Copier le lien"}
+              {copiedLink ? 'Lien copié !' : 'Copier le lien'}
             </button>
           </div>
         </div>
@@ -250,10 +287,14 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
         <div className="rounded-3xl bg-white/95 border border-stone-200 p-5 sm:p-8 shadow-xl shadow-stone-300/25">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
             <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-200 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 mb-2">
+                <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                Match classé Elo
+              </div>
               <h1 className="font-display text-3xl font-bold text-stone-900">Salon en attente</h1>
               <p className="text-sm text-stone-500 mt-1">
-                Choisissez votre siège ou ajoutez des bots. Les partenaires s&apos;assoient face à
-                face (Nord &amp; Sud contre Est &amp; Ouest).
+                Choisissez votre siège ou ajoutez des IA classées. Les partenaires s&apos;assoient
+                face à face (Nord &amp; Sud contre Est &amp; Ouest).
               </p>
             </div>
 
@@ -286,7 +327,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
                 {state.seats.filter((s) => s.occupied).length} / 4 joueurs prêts
               </div>
               <div className="text-[11px] text-stone-600 mt-1.5">
-                40 points · 60s / tour
+                40 points · 10 min / tour · Elo
               </div>
             </div>
 

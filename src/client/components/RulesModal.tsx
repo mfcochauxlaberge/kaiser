@@ -94,11 +94,12 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
           <section>
             <h3 className="font-bold text-teal-700 mb-1">5. Temps de jeu, compétition et spectateurs</h3>
             <p>
-              Chaque joueur dispose de <strong>60 secondes</strong> en partie amicale (et{' '}
-              <strong>10 minutes</strong> en mode Compétition) pour jouer son tour ; passé ce délai d&apos;inactivité,
-              son équipe <strong>perd par forfait</strong>. À la fin d&apos;une manche, un chrono de <strong>30 secondes</strong>{' '}
-              et un bouton <strong>Manche suivante</strong> permettent d&apos;enchaîner sans risque de forfait. En{' '}
-              <strong>mode Compétition</strong>, votre score <strong>Elo</strong> est ajusté à la fin de chaque partie.
+              Chaque joueur dispose de <strong>10 minutes</strong> pour jouer son tour ; passé ce
+              délai d&apos;inactivité, son équipe <strong>perd par forfait</strong>. À la fin
+              d&apos;une manche, un chrono de <strong>30 secondes</strong> et un bouton{' '}
+              <strong>Manche suivante</strong> permettent d&apos;enchaîner sans risque de forfait.
+              Toutes les parties comptent pour le <strong>classement Elo</strong>, ajusté à la fin
+              de chaque match.
             </p>
           </section>
         </div>

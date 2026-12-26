@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import {
   BONUS_CARD_ID,
-  BOT_LEVEL_LABELS_FR,
   type ClientMessage,
   type CompletedTrick,
   PENALTY_CARD_ID,

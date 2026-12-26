@@ -1,4 +1,4 @@
-import type { GameListItem, LeaderboardEntry, UserProfile } from '../shared/types';
+import type { AIModelSummary, GameListItem, LeaderboardEntry, UserProfile } from '../shared/types';
 
 const TOKEN_KEY = 'kaiser_auth_token';
 
@@ -78,6 +78,10 @@ export async function apiGetUsers(): Promise<{ users: UserProfile[] }> {
 
 export async function apiGetLeaderboard(): Promise<{ entries: LeaderboardEntry[] }> {
   return apiFetch('/api/leaderboard');
+}
+
+export async function apiGetModels(): Promise<{ models: AIModelSummary[] }> {
+  return apiFetch('/api/models');
 }
 
 export function buildMatchmakingWsUrl(party?: string): string {

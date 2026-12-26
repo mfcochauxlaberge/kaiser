@@ -10,7 +10,6 @@ export interface Card {
 export const BONUS_CARD_ID = '0FR'; // Maréchal (Rouge) = +5 pts
 export const PENALTY_CARD_ID = '0DE'; // Chancelier (Brun) = -3 pts
 
-export type BotLevel = 'bad' | 'good' | 'very_good';
 export type SeatIndex = 0 | 1 | 2 | 3;
 export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
@@ -31,7 +30,7 @@ export interface SeatInfo {
   userId: string | null;
   username: string | null;
   isBot: boolean;
-  botLevel: BotLevel | null;
+  botLevel: string | null;
   modelId: string | null;
   elo: number | null;
   connected: boolean;
@@ -170,6 +169,12 @@ export interface LeaderboardEntry {
   rankedLost: number;
 }
 
+export interface AIModelSummary {
+  id: string;
+  name: string;
+  elo: number;
+}
+
 export interface PartyMemberInfo {
   userId: string;
   username: string;
@@ -221,7 +226,7 @@ export interface GameListItem {
     seat: SeatIndex;
     username: string;
     isBot: boolean;
-    botLevel: BotLevel | null;
+    botLevel: string | null;
     team: TeamIndex;
   }>;
 }
@@ -230,7 +235,7 @@ export interface GameListItem {
 export type ClientMessage =
   | { type: 'choose_seat'; seat: SeatIndex }
   | { type: 'leave_seat' }
-  | { type: 'add_bot'; seat: SeatIndex; level: BotLevel }
+  | { type: 'add_bot'; seat: SeatIndex; modelId: string }
   | { type: 'remove_bot'; seat: SeatIndex }
   | { type: 'start_game' }
   | { type: 'bid'; pass: boolean; amount?: number; noTrump?: boolean }
@@ -268,12 +273,6 @@ export const SUIT_COLORS: Record<Suit, { main: string; dark: string; soft: strin
   RU: { main: '#15803d', dark: '#14532d', soft: '#f0fdf4' },
   DE: { main: '#7c4a21', dark: '#4a280e', soft: '#fdf6ef' },
   EN: { main: '#1d4ed8', dark: '#1e3a8a', soft: '#eff6ff' },
-};
-
-export const BOT_LEVEL_LABELS_FR: Record<BotLevel, string> = {
-  bad: 'Mauvais',
-  good: 'Bon',
-  very_good: 'Très bon',
 };
 
 export const SEAT_LABELS_FR: Record<SeatIndex, string> = {

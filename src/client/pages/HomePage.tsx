@@ -279,7 +279,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-4 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
                 >
                   <PlusCircle className="w-4 h-4 shrink-0" />
-                  <span>{creating ? 'Création...' : 'Partie amicale'}</span>
+                  <span>{creating ? 'Création...' : 'Créer un salon'}</span>
                 </button>
               </div>
             </div>
