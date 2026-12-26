@@ -654,7 +654,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   return (
     <div className="min-h-screen friendly-bg text-stone-800 flex flex-col">
       {/* Top HUD Bar */}
-      <header className="border-b border-stone-200/90 bg-white/90 backdrop-blur-md sticky top-0 z-30">
+      <header className="shrink-0 border-b border-stone-200/90 bg-white/90 backdrop-blur-md sticky top-0 z-30 [transform:translateZ(0)]">
         <div className="max-w-[1440px] mx-auto px-2.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
           {/* Left: Back + Invite Code/Link */}
           <div className="flex items-center gap-1.5 sm:gap-2">

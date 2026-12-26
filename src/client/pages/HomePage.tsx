@@ -148,9 +148,9 @@ export const HomePage: React.FC<HomePageProps> = ({
     user.rankedPlayed > 0 ? Math.round((user.rankedWon / user.rankedPlayed) * 100) : 0;
 
   return (
-    <div className="min-h-screen friendly-bg pb-16">
+    <div className="min-h-screen friendly-bg pt-16 pb-16">
       {/* Top Navbar */}
-      <header className="border-b border-stone-200/80 bg-white/85 backdrop-blur-md sticky top-0 z-30">
+      <header className="fixed top-0 inset-x-0 z-30 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#fdf8ec] border border-[#c7b89c] flex items-center justify-center shadow-xs">
