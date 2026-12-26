@@ -12,37 +12,58 @@ import {
   RefreshCw,
   Crown,
   Bot,
-  Swords,
+  Search,
   Download,
+  Copy,
+  Check,
+  Link2,
+  UserPlus,
+  Loader2,
+  AlertTriangle,
+  Lock,
+  Globe,
+  X,
 } from 'lucide-react';
-import type { GameListItem, LeaderboardEntry, UserProfile } from '../../shared/types';
+import type {
+  GameListItem,
+  LeaderboardEntry,
+  MatchmakerServerMessage,
+  PartyMemberInfo,
+  UserProfile,
+} from '../../shared/types';
 import {
   apiCreateGame,
-  apiFindGameByCode,
   apiGetGames,
   apiGetLeaderboard,
+  apiJoinGameWithParty,
   apiLogout,
+  apiResolveCode,
+  buildMatchmakingWsUrl,
 } from '../api';
 import { SuitEmblem } from '../components/SuitEmblem';
 
 interface HomePageProps {
   user: UserProfile;
+  initialPartyCode?: string | null;
+  recreateParty?: boolean;
+  kickedNotice?: string | null;
+  onDismissKickedNotice: () => void;
   onRefreshUser: () => void;
   onLogout: () => void;
   onOpenGame: (code: string) => void;
-  onOpenCompetitive: () => void;
-  onOpenCompetitiveParty: () => void;
   onOpenProfile: (type: 'user' | 'ai', id: string) => void;
   onOpenRules: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
   user,
+  initialPartyCode = null,
+  recreateParty = false,
+  kickedNotice = null,
+  onDismissKickedNotice,
   onRefreshUser,
   onLogout,
   onOpenGame,
-  onOpenCompetitive,
-  onOpenCompetitiveParty,
   onOpenProfile,
   onOpenRules,
 }) => {
@@ -51,6 +72,23 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
   const [joining, setJoining] = useState(false);
+
+  // Live Home Team (Duo) + Salon Finder state
+  const [targetParty, setTargetParty] = useState<{ code: string; create: boolean }>(() => ({
+    code: initialPartyCode ?? 'new',
+    create: recreateParty,
+  }));
+  const [partyCode, setPartyCode] = useState<string | null>(initialPartyCode);
+  const [partyMembers, setPartyMembers] = useState<PartyMemberInfo[]>([
+    { userId: user.id, username: user.username, elo: user.elo, isHost: true },
+  ]);
+  const [isPartyHost, setIsPartyHost] = useState(true);
+  const [searching, setSearching] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [partyNotice, setPartyNotice] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const wsRef = useRef<WebSocket | null>(null);
 
   const [tab, setTab] = useState<'leaderboard' | 'active' | 'history'>('leaderboard');
   const [leaderboardFilter, setLeaderboardFilter] = useState<'all' | 'user' | 'ai'>('all');
@@ -107,13 +145,90 @@ export const HomePage: React.FC<HomePageProps> = ({
     loadData();
   }, []);
 
+  // Sync if user arrives via /equipe/:code or kicked duo
+  useEffect(() => {
+    if (initialPartyCode) {
+      setTargetParty({ code: initialPartyCode, create: recreateParty });
+    }
+  }, [initialPartyCode, recreateParty]);
+
+  // Persistent Home WebSocket for instant duo formation & indefinite salon search
+  useEffect(() => {
+    setSearching(false);
+    setElapsedSeconds(0);
+    const ws = new WebSocket(buildMatchmakingWsUrl(targetParty.code, targetParty.create));
+    wsRef.current = ws;
+
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(String(ev.data)) as MatchmakerServerMessage;
+        if (msg.type === 'party') {
+          setPartyCode(msg.partyCode);
+          setPartyMembers(msg.members);
+          setIsPartyHost(msg.isHost);
+          setSearching(msg.searching);
+          if (typeof msg.elapsedSeconds === 'number') {
+            setElapsedSeconds(msg.elapsedSeconds);
+          }
+          if (msg.notice) {
+            setPartyNotice(msg.notice);
+            window.setTimeout(
+              () => setPartyNotice((cur) => (cur === msg.notice ? null : cur)),
+              5000
+            );
+          }
+          setJoinError(null);
+        } else if (msg.type === 'matched') {
+          onOpenGame(msg.code);
+        } else if (msg.type === 'error') {
+          setJoinError(msg.message);
+          setSearching(false);
+          // If joining a non-existent party failed, fall back cleanly to our own fresh team
+          if (targetParty.code !== 'new') {
+            setTargetParty({ code: 'new', create: false });
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    return () => {
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+        ws.close(1000, 'Navigation');
+      }
+      wsRef.current = null;
+    };
+  }, [targetParty.code, targetParty.create, onOpenGame]);
+
+  const handleStartFindSalon = () => {
+    setJoinError(null);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'start_party_queue' }));
+    }
+  };
+
+  const handleCancelFindSalon = () => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'cancel_party_queue' }));
+    }
+  };
+
+  const handleLeaveParty = () => {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'leave_party' }));
+    }
+  };
+
   const handleCreateGame = async () => {
     if (creatingRef.current) return;
     creatingRef.current = true;
     setCreating(true);
     setJoinError(null);
     try {
-      const { code } = await apiCreateGame();
+      const { code } = await apiCreateGame(
+        partyMembers.length === 2 && partyCode ? partyCode : undefined
+      );
       onOpenGame(code);
     } catch (err) {
       setJoinError(err instanceof Error ? err.message : 'Erreur lors de la création.');
@@ -130,13 +245,47 @@ export const HomePage: React.FC<HomePageProps> = ({
     setJoining(true);
     setJoinError(null);
     try {
-      const { game } = await apiFindGameByCode(cleaned);
-      onOpenGame(game.code);
+      const resolved = await apiResolveCode(cleaned);
+      setJoinCode('');
+      if (resolved.kind === 'party') {
+        if (resolved.code === partyCode) {
+          setJoinError('Vous êtes déjà dans cette équipe.');
+        } else {
+          setTargetParty({ code: resolved.code, create: false });
+        }
+      } else {
+        if (partyMembers.length === 2 && partyCode) {
+          await apiJoinGameWithParty(resolved.code, partyCode);
+        }
+        onOpenGame(resolved.code);
+      }
     } catch (err) {
-      setJoinError(err instanceof Error ? err.message : 'Partie introuvable.');
+      setJoinError(err instanceof Error ? err.message : 'Salon ou équipe introuvable.');
     } finally {
       setJoining(false);
     }
+  };
+
+  const copyTeamCode = async () => {
+    if (!partyCode) return;
+    await navigator.clipboard.writeText(partyCode).catch(() => {});
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const copyTeamLink = async () => {
+    if (!partyCode) return;
+    const url = `${window.location.origin}/equipe/${partyCode}`;
+    await navigator.clipboard.writeText(url).catch(() => {});
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const formatElapsed = (sec: number) => {
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
   const handleLogoutClick = async () => {
@@ -211,83 +360,191 @@ export const HomePage: React.FC<HomePageProps> = ({
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-7 space-y-7">
         {/* Hero: Create or Join by Code + Personal Stats */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Join / Create Card */}
-          <div className="lg:col-span-2 rounded-3xl bg-white/95 border border-stone-200/90 p-6 sm:p-8 shadow-lg shadow-stone-300/25 flex flex-col justify-between">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-800 px-3 py-1 text-xs font-bold mb-3">
-                Salut {user.username} !
-              </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
-                Rejoindre ou ouvrir une table
-              </h2>
-              <p className="mt-1.5 text-sm text-stone-500">
-                Entrez un code d&apos;invitation pour retrouver vos amis, ou créez une nouvelle
-                table pour jouer ensemble (avec ou sans bots).
-              </p>
-            </div>
-
-            <div className="mt-6 space-y-4">
-              <form onSubmit={handleJoinByCode} className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="text"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="Code de la partie (ex. K7M4P2)"
-                  maxLength={8}
-                  className="flex-1 rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3.5 font-mono text-lg tracking-widest uppercase text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
-                />
-                <button
-                  type="submit"
-                  disabled={joining || !joinCode.trim()}
-                  className="rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-bold px-6 py-3.5 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {joining ? 'Recherche...' : 'Rejoindre'}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </form>
-
-              {joinError && (
-                <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-sm text-rose-700">
-                  {joinError}
+          {/* Hero: Team Lobby + Find/Create/Join Salon */}
+          <div className="lg:col-span-2 rounded-3xl bg-white/95 border border-stone-200/90 p-5 sm:p-7 shadow-lg shadow-stone-300/25 flex flex-col justify-between gap-5">
+            {/* Team slots (Toi + Siège partenaire) */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
+                    Prêt à jouer, {user.username} ?
+                  </h2>
+                  <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+                    Invite un partenaire dans ton équipe ou lance-toi directement en solo.
+                  </p>
                 </div>
-              )}
-
-              <div className="flex items-center gap-3 pt-1">
-                <div className="h-px flex-1 bg-stone-200" />
-                <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-                  ou
-                </span>
-                <div className="h-px flex-1 bg-stone-200" />
+                {partyMembers.length === 2 && (
+                  <button
+                    type="button"
+                    onClick={handleLeaveParty}
+                    disabled={searching}
+                    className="rounded-xl bg-stone-100 hover:bg-rose-50 border border-stone-200 hover:border-rose-200 px-3 py-1.5 text-xs font-bold text-stone-600 hover:text-rose-700 disabled:opacity-40 transition cursor-pointer"
+                  >
+                    Quitter l&apos;équipe
+                  </button>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <button
-                  type="button"
-                  onClick={onOpenCompetitive}
-                  className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-extrabold py-3.5 px-4 shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
-                >
-                  <Swords className="w-4 h-4 shrink-0" />
-                  <span>Compétition solo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenCompetitiveParty}
-                  className="w-full rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-extrabold py-3.5 px-4 shadow-md shadow-violet-600/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
-                >
-                  <Users className="w-4 h-4 shrink-0" />
-                  <span>Compétition équipe</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCreateGame}
-                  disabled={creating}
-                  className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-4 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
-                >
-                  <PlusCircle className="w-4 h-4 shrink-0" />
-                  <span>{creating ? 'Création...' : 'Créer un salon'}</span>
-                </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {partyMembers.map((m) => (
+                  <div
+                    key={m.userId}
+                    className="rounded-2xl bg-teal-50/75 border border-teal-200 p-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-teal-100 border border-teal-200 flex items-center justify-center font-bold text-teal-800 shrink-0">
+                        {m.username.slice(0, 1).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-stone-900 text-sm truncate flex items-center gap-1">
+                          {m.isHost && <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                          <span className="truncate">{m.username}</span>
+                          {m.userId === user.id && (
+                            <span className="text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded shrink-0">
+                              Toi
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-stone-500">
+                          {m.isHost ? "Chef d'équipe" : 'Partenaire'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg shrink-0">
+                      {m.elo}
+                    </span>
+                  </div>
+                ))}
+
+                {/* Empty partner seat with invite code & link */}
+                {partyMembers.length < 2 && (
+                  <div className="rounded-2xl border-2 border-dashed border-stone-300 bg-stone-50/80 p-3.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-stone-700 flex items-center gap-1.5">
+                        <UserPlus className="w-4 h-4 text-teal-600 shrink-0" />
+                        <span>Siège partenaire libre</span>
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span className="text-[11px] text-stone-400">Code :</span>
+                        <span className="font-mono text-sm font-extrabold tracking-widest text-teal-800">
+                          {partyCode ?? '……'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={copyTeamCode}
+                        disabled={!partyCode}
+                        title="Copier le code d'équipe"
+                        className="p-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 text-stone-600 transition cursor-pointer"
+                      >
+                        {copiedCode ? (
+                          <Check className="w-4 h-4 text-teal-600" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={copyTeamLink}
+                        disabled={!partyCode}
+                        title="Copier le lien d'invitation"
+                        className="p-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white transition cursor-pointer"
+                      >
+                        {copiedLink ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
+
+            {partyNotice && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2 text-xs font-semibold text-amber-900">
+                {partyNotice}
+              </div>
+            )}
+
+            {/* Active indefinite search banner */}
+            {searching ? (
+              <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <Loader2 className="w-6 h-6 text-indigo-600 animate-spin shrink-0" />
+                  <div>
+                    <div className="text-sm font-extrabold text-indigo-950">
+                      Recherche d&apos;un salon public ({partyMembers.length === 2 ? '2 places' : '1 place'})…
+                    </div>
+                    <div className="text-xs text-indigo-700">
+                      Temps d&apos;attente : <strong className="font-mono">{formatElapsed(elapsedSeconds)}</strong> · Dès qu&apos;un salon public a de la place, vous y entrez automatiquement.
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCancelFindSalon}
+                  className="rounded-xl bg-white hover:bg-rose-50 border border-indigo-200 hover:border-rose-200 px-4 py-2 text-xs font-bold text-stone-700 hover:text-rose-700 transition cursor-pointer shrink-0"
+                >
+                  Annuler
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {/* Primary actions: Trouver un salon / Créer un salon */}
+                {partyMembers.length === 2 && !isPartyHost ? (
+                  <div className="rounded-2xl bg-indigo-50 border border-indigo-200 px-4 py-3 text-center text-xs font-bold text-indigo-900 flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                    En attente que le chef d&apos;équipe trouve ou crée un salon…
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={handleStartFindSalon}
+                      className="w-full rounded-2xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-extrabold py-3.5 px-5 shadow-md shadow-indigo-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Search className="w-5 h-5 shrink-0" />
+                      <span>Trouver un salon</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCreateGame}
+                      disabled={creating}
+                      className="w-full rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-extrabold py-3.5 px-5 shadow-md shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <PlusCircle className="w-5 h-5 shrink-0" />
+                      <span>{creating ? 'Création...' : 'Créer un salon'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Unified Code Bar (Team OR Salon) */}
+                <form onSubmit={handleJoinByCode} className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                    placeholder="Code d'équipe ou de salon (ex. K7M4P2)"
+                    maxLength={8}
+                    className="flex-1 rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 font-mono text-base tracking-widest uppercase text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={joining || !joinCode.trim()}
+                    className="rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-bold px-6 py-3 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {joining ? 'Recherche...' : 'Rejoindre'}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+
+                {joinError && (
+                  <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-sm text-rose-700">
+                    {joinError}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Personal Stats Card */}
@@ -421,6 +678,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                                 ? 'En attente'
                                 : `En cours · Ronde ${g.roundsPlayed + 1}`}
                             </span>
+                            {g.status === 'waiting' && (
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  g.isPrivate
+                                    ? 'bg-stone-200 text-stone-700'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {g.isPrivate ? (
+                                  <>
+                                    <Lock className="w-2.5 h-2.5" />
+                                    Privé
+                                  </>
+                                ) : (
+                                  <>
+                                    <Globe className="w-2.5 h-2.5" />
+                                    Public
+                                  </>
+                                )}
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-stone-500 mt-1">Hôte : {g.hostUsername}</p>
                         </div>
@@ -677,6 +955,38 @@ export const HomePage: React.FC<HomePageProps> = ({
           )}
         </div>
       </main>
+
+      {/* Kick explanation modal */}
+      {kickedNotice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-3xl bg-white border border-rose-200 p-6 shadow-2xl text-center space-y-4">
+            <div className="flex justify-end -mt-2 -mr-2">
+              <button
+                type="button"
+                onClick={onDismissKickedNotice}
+                className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="w-12 h-12 mx-auto -mt-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <h3 className="font-display text-xl font-bold text-stone-900">
+              Renvoyé du salon
+            </h3>
+            <p className="text-sm text-stone-600">{kickedNotice}</p>
+            <button
+              type="button"
+              onClick={onDismissKickedNotice}
+              className="w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold py-3 text-sm transition cursor-pointer"
+            >
+              Compris
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

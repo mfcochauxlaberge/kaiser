@@ -540,11 +540,56 @@ export default {
         return stub.fetch(new Request(request, { headers }));
       }
 
+      // ===== UNIFIED CODE RESOLVER (TEAM OR SALON) =====
+      const resolveMatch = pathname.match(/^\/api\/resolve-code\/([A-Za-z0-9]+)$/);
+      if (resolveMatch && request.method === 'GET') {
+        const code = resolveMatch[1].toUpperCase();
+        const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+        const partyRes = await mmStub.fetch(`https://matchmaker.internal/check-party/${code}`);
+        if (partyRes.ok) {
+          const partyData = (await partyRes.json()) as { exists?: boolean };
+          if (partyData.exists) {
+            return json({ kind: 'party', code });
+          }
+        }
+        const gameRow = await env.DB.prepare('SELECT code FROM games WHERE code = ?')
+          .bind(code)
+          .first();
+        if (gameRow) {
+          return json({ kind: 'game', code: String(gameRow.code) });
+        }
+        return json({ error: 'Aucun salon ou équipe trouvé avec ce code.' }, 404);
+      }
+
       // ===== GAMES =====
       if (pathname === '/api/games' && request.method === 'POST') {
         const user = await getAuthenticatedUser(env, request);
         if (!user) {
           return json({ error: 'Vous devez être connecté pour créer une partie.' }, 401);
+        }
+
+        const body = (await request.json().catch(() => ({}))) as { partyCode?: string };
+        const partyCode = body.partyCode?.trim().toUpperCase() || null;
+
+        let partner: { userId: string; username: string; elo: number; partyId: string } | undefined;
+        if (partyCode) {
+          const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+          const partyRes = await mmStub.fetch(`https://matchmaker.internal/check-party/${partyCode}`);
+          if (partyRes.ok) {
+            const partyData = (await partyRes.json()) as {
+              exists?: boolean;
+              members?: Array<{ userId: string; username: string; elo: number }>;
+            };
+            const other = (partyData.members ?? []).find((m) => m.userId !== user.id);
+            if (other) {
+              partner = {
+                userId: other.userId,
+                username: other.username,
+                elo: other.elo,
+                partyId: partyCode,
+              };
+            }
+          }
         }
 
         const gameId = randomId(16);
@@ -560,13 +605,13 @@ export default {
 
         const now = Date.now();
         await env.DB.prepare(
-          `INSERT INTO games (id, code, mode, status, host_user_id, created_at, last_activity_at)
-           VALUES (?, ?, 'competitive', 'waiting', ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, is_private, host_user_id, created_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'waiting', 1, ?, ?, ?)`
         )
           .bind(gameId, code, user.id, now, now)
           .run();
 
-        // Initialize Durable Object room (custom competitive lobby)
+        // Initialize Durable Object room (private by default, competitive Elo)
         const doId = env.GAME_ROOM.idFromName(code);
         const stub = env.GAME_ROOM.get(doId);
         const initRes = await stub.fetch('https://room.internal/init', {
@@ -578,13 +623,75 @@ export default {
             hostUserId: user.id,
             hostUsername: user.username,
             hostElo: user.elo,
+            partner,
           }),
         });
         if (!initRes.ok) {
           return json({ error: 'Impossible de créer le salon de jeu.' }, 500);
         }
 
+        // Bring partner along automatically if creating as a duo!
+        if (partyCode && partner) {
+          const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+          await mmStub.fetch('https://matchmaker.internal/notify-party-matched', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ partyCode, gameCode: code }),
+          });
+        }
+
         return json({ id: gameId, code }, 201);
+      }
+
+      // Join an existing salon with your current team (duo)
+      const joinPartyMatch = pathname.match(/^\/api\/games\/([A-Za-z0-9]+)\/join-party$/);
+      if (joinPartyMatch && request.method === 'POST') {
+        const user = await getAuthenticatedUser(env, request);
+        if (!user) {
+          return json({ error: 'Connexion requise.' }, 401);
+        }
+        const gameCode = joinPartyMatch[1].toUpperCase();
+        const body = (await request.json().catch(() => ({}))) as { partyCode?: string };
+        const partyCode = body.partyCode?.trim().toUpperCase();
+        if (!partyCode) {
+          return json({ error: 'Code équipe manquant.' }, 400);
+        }
+
+        const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+        const partyRes = await mmStub.fetch(`https://matchmaker.internal/check-party/${partyCode}`);
+        const partyData = (await partyRes.json().catch(() => ({}))) as {
+          members?: Array<{ userId: string; username: string; elo: number }>;
+        };
+        const members = partyData.members ?? [];
+        if (members.length < 2) {
+          return json({ ok: true, code: gameCode });
+        }
+
+        const doId = env.GAME_ROOM.idFromName(gameCode);
+        const stub = env.GAME_ROOM.get(doId);
+        const assignRes = await stub.fetch('https://room.internal/assign-waiting', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            partyId: partyCode,
+            allowPrivate: true,
+            players: members,
+          }),
+        });
+        if (!assignRes.ok) {
+          const errData = (await assignRes.json().catch(() => ({}))) as { error?: string };
+          return json(
+            { error: errData.error ?? 'Impossible de rejoindre ce salon en équipe.' },
+            assignRes.status
+          );
+        }
+
+        await mmStub.fetch('https://matchmaker.internal/notify-party-matched', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ partyCode, gameCode }),
+        });
+        return json({ ok: true, code: gameCode });
       }
 
       if (pathname === '/api/games' && request.method === 'GET') {
@@ -638,6 +745,7 @@ export default {
               code: String(g.code),
               mode: gMode,
               status: gStatus,
+              isPrivate: Number(g.is_private ?? 1) === 1,
               hostUsername: String(g.host_username),
               team0Score: Number(g.team0_score ?? 0),
               team1Score: Number(g.team1_score ?? 0),

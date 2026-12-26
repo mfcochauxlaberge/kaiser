@@ -58,6 +58,7 @@ interface InternalRoomState {
   code: string;
   mode: GameMode;
   status: GameStatus;
+  isPrivate: boolean;
   hostUserId: string;
   hostUsername: string;
   seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
@@ -95,7 +96,14 @@ interface InternalRoomState {
   lastActionText: string | null;
   claimedBySeat: SeatIndex | null;
   claimedPile: ClaimedPileCard[];
-  pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'claim_end' | 'round_end' | null;
+  pendingAlarmKind:
+    | 'bot_turn'
+    | 'human_timeout'
+    | 'trick_end'
+    | 'claim_end'
+    | 'round_end'
+    | 'lobby_empty_cleanup'
+    | null;
   pendingAlarmAt: number | null;
   userBidStats: Record<string, { bidsWon: number; bidsMade: number }>;
   premadeTeams?: [boolean, boolean];
@@ -114,6 +122,8 @@ function createEmptySeats(): [SeatInfo, SeatInfo, SeatInfo, SeatInfo] {
     modelId: null,
     elo: null,
     connected: false,
+    ready: false,
+    partyId: null,
   })) as [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
 }
 
@@ -130,6 +140,7 @@ export class GameRoom extends DurableObject<Env> {
     if (stored) {
       if (!Array.isArray(stored.tricksHistory)) stored.tricksHistory = [];
       if (!stored.mode) stored.mode = 'competitive';
+      if (stored.isPrivate === undefined) stored.isPrivate = true;
       if (stored.anonymizePlayers === undefined) {
         stored.anonymizePlayers = stored.mode === 'competitive';
       }
@@ -141,6 +152,8 @@ export class GameRoom extends DurableObject<Env> {
       for (const s of stored.seats) {
         if (s.modelId === undefined) s.modelId = null;
         if (s.elo === undefined) s.elo = null;
+        if (s.ready === undefined) s.ready = s.isBot;
+        if (s.partyId === undefined) s.partyId = null;
       }
       this.room = stored;
     }
@@ -162,8 +175,15 @@ export class GameRoom extends DurableObject<Env> {
         hostUserId: string;
         hostUsername: string;
         hostElo?: number;
+        partner?: {
+          userId: string;
+          username: string;
+          elo: number;
+          partyId: string;
+        };
       };
       const seats = createEmptySeats();
+      const partyId = body.partner?.partyId ?? null;
       seats[0] = {
         seat: 0,
         team: 0,
@@ -175,12 +195,31 @@ export class GameRoom extends DurableObject<Env> {
         modelId: null,
         elo: body.hostElo ?? DEFAULT_ELO,
         connected: false,
+        ready: false,
+        partyId,
       };
+      if (body.partner) {
+        seats[2] = {
+          seat: 2,
+          team: 0,
+          occupied: true,
+          userId: body.partner.userId,
+          username: body.partner.username,
+          isBot: false,
+          botLevel: null,
+          modelId: null,
+          elo: body.partner.elo ?? DEFAULT_ELO,
+          connected: false,
+          ready: false,
+          partyId,
+        };
+      }
       this.room = {
         initialized: true,
         gameId: body.gameId,
         code: body.code,
         mode: 'competitive',
+        isPrivate: true,
         anonymizePlayers: false,
         status: 'waiting',
         hostUserId: body.hostUserId,
@@ -252,6 +291,8 @@ export class GameRoom extends DurableObject<Env> {
           modelId: s.modelId,
           elo: s.elo,
           connected: s.isBot,
+          ready: true,
+          partyId: null,
         };
       }
 
@@ -260,6 +301,7 @@ export class GameRoom extends DurableObject<Env> {
         gameId: body.gameId,
         code: body.code,
         mode: 'competitive',
+        isPrivate: true,
         anonymizePlayers: true,
         premadeTeams: body.premadeTeams ?? [false, false],
         status: 'waiting',
@@ -298,6 +340,107 @@ export class GameRoom extends DurableObject<Env> {
         userBidStats: {},
       };
       await this.startGame();
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/assign-waiting' && request.method === 'POST') {
+      const room = await this.loadRoom();
+      if (!room || !room.initialized || room.status !== 'waiting') {
+        return Response.json({ ok: false, error: 'Salon non disponible.' }, { status: 409 });
+      }
+      const body = (await request.json()) as {
+        partyId: string | null;
+        allowPrivate?: boolean;
+        players: Array<{ userId: string; username: string; elo: number }>;
+      };
+      if (room.isPrivate && !body.allowPrivate) {
+        return Response.json({ ok: false, error: 'Ce salon est privé.' }, { status: 403 });
+      }
+      const players = body.players ?? [];
+      if (players.length === 0 || players.length > 2) {
+        return Response.json({ ok: false, error: 'Nombre de joueurs invalide.' }, { status: 400 });
+      }
+
+      // Remove any existing seats held by these players first (idempotent)
+      const incomingIds = new Set(players.map((p) => p.userId));
+      const existingSeats = room.seats.filter((s) => s.userId && incomingIds.has(s.userId));
+      if (existingSeats.length === players.length) {
+        return Response.json({ ok: true });
+      }
+
+      if (players.length === 1) {
+        const empty = room.seats.find((s) => !s.occupied);
+        if (!empty) {
+          return Response.json({ ok: false, error: 'Salon complet.' }, { status: 409 });
+        }
+        const p = players[0];
+        room.seats[empty.seat] = {
+          seat: empty.seat,
+          team: seatToTeam(empty.seat),
+          occupied: true,
+          userId: p.userId,
+          username: p.username,
+          isBot: false,
+          botLevel: null,
+          modelId: null,
+          elo: p.elo ?? DEFAULT_ELO,
+          connected: false,
+          ready: false,
+          partyId: null,
+        };
+        room.lastActionText = `${p.username} a rejoint le salon.`;
+      } else {
+        // Duo: needs 2 empty seats on the same team ([0, 2] or [1, 3])
+        const teamPairs: Array<[SeatIndex, SeatIndex]> = [
+          [0, 2],
+          [1, 3],
+        ];
+        let chosenPair: [SeatIndex, SeatIndex] | null = null;
+        for (const pair of teamPairs) {
+          const sA = room.seats[pair[0]];
+          const sB = room.seats[pair[1]];
+          const aFree = !sA.occupied || (sA.userId !== null && incomingIds.has(sA.userId));
+          const bFree = !sB.occupied || (sB.userId !== null && incomingIds.has(sB.userId));
+          if (aFree && bFree) {
+            chosenPair = pair;
+            break;
+          }
+        }
+        if (!chosenPair) {
+          return Response.json(
+            { ok: false, error: "Pas assez de places libres dans la même équipe pour votre duo." },
+            { status: 409 }
+          );
+        }
+        for (const s of room.seats) {
+          if (s.userId && incomingIds.has(s.userId)) {
+            room.seats[s.seat] = createEmptySeats()[s.seat];
+          }
+        }
+        const pid = body.partyId ?? `duo-${Date.now()}`;
+        players.forEach((p, idx) => {
+          const targetSeat = chosenPair![idx];
+          room.seats[targetSeat] = {
+            seat: targetSeat,
+            team: seatToTeam(targetSeat),
+            occupied: true,
+            userId: p.userId,
+            username: p.username,
+            isBot: false,
+            botLevel: null,
+            modelId: null,
+            elo: p.elo ?? DEFAULT_ELO,
+            connected: false,
+            ready: false,
+            partyId: pid,
+          };
+        });
+        room.lastActionText = `${players[0].username} & ${players[1].username} ont rejoint le salon en équipe.`;
+      }
+
+      await this.saveRoom();
+      await this.syncPlayersToD1();
+      this.broadcastState();
       return Response.json({ ok: true });
     }
 
@@ -375,12 +518,19 @@ export class GameRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket): Promise<void> {
     const room = await this.loadRoom();
     if (!room) return;
+    const meta = ws.deserializeAttachment() as SocketMeta | null;
     try {
       ws.close();
     } catch {
       // ignore
     }
     this.refreshConnectionFlags();
+
+    if (room.status === 'waiting' && meta) {
+      await this.handleWaitingLobbyPresenceChange(meta.userId, false);
+      return;
+    }
+
     await this.saveRoom();
     this.broadcastState();
   }
@@ -391,11 +541,24 @@ export class GameRoom extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     const room = await this.loadRoom();
-    if (!room || room.status !== 'playing') return;
+    if (!room) return;
 
     const kind = room.pendingAlarmKind;
     room.pendingAlarmKind = null;
     room.pendingAlarmAt = null;
+
+    if (kind === 'lobby_empty_cleanup') {
+      if (room.status === 'waiting') {
+        this.refreshConnectionFlags();
+        const connectedHumans = this.getConnectedHumanUsers();
+        if (connectedHumans.length === 0) {
+          await this.deleteWaitingRoom();
+        }
+      }
+      return;
+    }
+
+    if (room.status !== 'playing') return;
 
     if (kind === 'trick_end') {
       await this.finishTrickPause();
@@ -487,6 +650,9 @@ export class GameRoom extends DurableObject<Env> {
           this.sendError(ws, 'Ce siège est déjà occupé.');
           return;
         }
+        const prevSeat = room.seats.find((s) => !s.isBot && s.userId === meta.userId);
+        const prevReady = prevSeat?.ready ?? false;
+        const prevPartyId = prevSeat?.partyId ?? null;
         for (const s of room.seats) {
           if (s.userId === meta.userId) {
             s.occupied = false;
@@ -494,7 +660,11 @@ export class GameRoom extends DurableObject<Env> {
             s.username = null;
             s.isBot = false;
             s.botLevel = null;
+            s.modelId = null;
+            s.elo = null;
             s.connected = false;
+            s.ready = false;
+            s.partyId = null;
           }
         }
         const userRow = (await this.env.DB.prepare('SELECT elo FROM users WHERE id = ?')
@@ -511,10 +681,13 @@ export class GameRoom extends DurableObject<Env> {
           modelId: null,
           elo: Number(userRow?.elo ?? DEFAULT_ELO),
           connected: true,
+          ready: prevReady,
+          partyId: prevPartyId,
         };
         room.lastActionText = `${meta.username} s'est assis au siège ${msg.seat + 1}.`;
         await this.saveRoom();
         await this.syncPlayersToD1();
+        if (await this.tryAutoStartIfAllReady()) return;
         this.broadcastState();
         return;
       }
@@ -527,17 +700,143 @@ export class GameRoom extends DurableObject<Env> {
             s.username = null;
             s.isBot = false;
             s.botLevel = null;
+            s.modelId = null;
+            s.elo = null;
             s.connected = false;
+            s.ready = false;
+            s.partyId = null;
             room.lastActionText = `${meta.username} a quitté son siège.`;
           }
         }
         await this.saveRoom();
         await this.syncPlayersToD1();
         this.broadcastState();
+        if (!room.isPrivate) await this.notifyMatchmakerPublicRoom();
+        return;
+      }
+
+      if (msg.type === 'toggle_ready') {
+        const mySeatInfo = room.seats.find((s) => !s.isBot && s.userId === meta.userId);
+        if (!mySeatInfo) {
+          this.sendError(ws, "Choisissez d'abord un siège pour vous marquer prêt.");
+          return;
+        }
+        mySeatInfo.ready = !mySeatInfo.ready;
+        room.lastActionText = mySeatInfo.ready
+          ? `${meta.username} est prêt.`
+          : `${meta.username} n'est plus prêt.`;
+        await this.saveRoom();
+        if (await this.tryAutoStartIfAllReady()) return;
+        this.broadcastState();
+        return;
+      }
+
+      if (msg.type === 'set_privacy') {
+        if (meta.userId !== room.hostUserId) {
+          this.sendError(ws, 'Seul le créateur peut modifier la confidentialité du salon.');
+          return;
+        }
+        room.isPrivate = Boolean(msg.isPrivate);
+        room.lastActionText = room.isPrivate
+          ? 'Le salon est maintenant privé (code requis).'
+          : 'Le salon est maintenant public (ouvert à la recherche).';
+        await this.env.DB.prepare('UPDATE games SET is_private = ? WHERE id = ?')
+          .bind(room.isPrivate ? 1 : 0, room.gameId)
+          .run();
+        await this.saveRoom();
+        this.broadcastState();
+        if (!room.isPrivate) {
+          await this.notifyMatchmakerPublicRoom();
+        }
+        return;
+      }
+
+      if (msg.type === 'kick_player') {
+        if (meta.userId !== room.hostUserId) {
+          this.sendError(ws, 'Seul le créateur peut renvoyer un joueur.');
+          return;
+        }
+        if (![0, 1, 2, 3].includes(msg.seat)) {
+          this.sendError(ws, 'Siège invalide.');
+          return;
+        }
+        const target = room.seats[msg.seat];
+        if (!target.occupied || target.isBot || !target.userId) {
+          this.sendError(ws, 'Aucun joueur humain sur ce siège.');
+          return;
+        }
+        if (target.userId === meta.userId) {
+          this.sendError(ws, 'Vous ne pouvez pas vous renvoyer vous-même.');
+          return;
+        }
+
+        // If target is part of a duo (partyId), kick both members of the duo together!
+        const kickedSeats = target.partyId
+          ? room.seats.filter((s) => s.occupied && !s.isBot && s.partyId === target.partyId)
+          : [target];
+        const kickedIds = new Set(kickedSeats.map((s) => s.userId!).filter(Boolean));
+        const kickedNames = kickedSeats.map((s) => s.username ?? 'Joueur');
+        const kickedPartyCode = target.partyId;
+
+        for (const ks of kickedSeats) {
+          room.seats[ks.seat] = createEmptySeats()[ks.seat];
+        }
+
+        const kickMessage =
+          kickedSeats.length > 1
+            ? `Votre équipe a été renvoyée du salon par ${room.hostUsername}.`
+            : `Vous avez été renvoyé du salon par ${room.hostUsername}.`;
+
+        for (const clientWs of this.ctx.getWebSockets()) {
+          const cMeta = clientWs.deserializeAttachment() as SocketMeta | null;
+          if (cMeta && kickedIds.has(cMeta.userId)) {
+            try {
+              clientWs.send(
+                JSON.stringify({
+                  type: 'kicked',
+                  message: kickMessage,
+                  partyCode: kickedPartyCode,
+                } satisfies ServerMessage)
+              );
+              clientWs.close(4403, 'Renvoyé par le créateur');
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        room.lastActionText =
+          kickedNames.length > 1
+            ? `${kickedNames.join(' & ')} ont été renvoyés du salon.`
+            : `${kickedNames[0]} a été renvoyé du salon.`;
+        await this.saveRoom();
+        await this.syncPlayersToD1();
+        this.broadcastState();
+        if (!room.isPrivate) await this.notifyMatchmakerPublicRoom();
+        return;
+      }
+
+      if (msg.type === 'leave_lobby') {
+        for (const s of room.seats) {
+          if (!s.isBot && s.userId === meta.userId) {
+            room.seats[s.seat] = createEmptySeats()[s.seat];
+          }
+        }
+        try {
+          ws.close(1000, 'Quitté le salon');
+        } catch {
+          // ignore
+        }
+        this.refreshConnectionFlags();
+        await this.handleWaitingLobbyPresenceChange(meta.userId, true);
         return;
       }
 
       if (msg.type === 'add_bot') {
+        if (meta.userId !== room.hostUserId) {
+          this.sendError(ws, 'Seul le créateur du salon peut gérer les IA.');
+          return;
+        }
         if (![0, 1, 2, 3].includes(msg.seat)) {
           this.sendError(ws, 'Siège invalide.');
           return;
@@ -576,15 +875,22 @@ export class GameRoom extends DurableObject<Env> {
           modelId: model.id,
           elo: modelElo,
           connected: true,
+          ready: true,
+          partyId: null,
         };
         room.lastActionText = `${model.name} (${modelElo} Elo) ajouté au siège ${msg.seat + 1}.`;
         await this.saveRoom();
         await this.syncPlayersToD1();
+        if (await this.tryAutoStartIfAllReady()) return;
         this.broadcastState();
         return;
       }
 
       if (msg.type === 'remove_bot') {
+        if (meta.userId !== room.hostUserId) {
+          this.sendError(ws, 'Seul le créateur du salon peut gérer les IA.');
+          return;
+        }
         if (![0, 1, 2, 3].includes(msg.seat)) {
           this.sendError(ws, 'Siège invalide.');
           return;
@@ -595,22 +901,12 @@ export class GameRoom extends DurableObject<Env> {
           return;
         }
         const oldName = target.username;
-        room.seats[msg.seat] = {
-          seat: msg.seat,
-          team: seatToTeam(msg.seat),
-          occupied: false,
-          userId: null,
-          username: null,
-          isBot: false,
-          botLevel: null,
-          modelId: null,
-          elo: null,
-          connected: false,
-        };
+        room.seats[msg.seat] = createEmptySeats()[msg.seat];
         room.lastActionText = `${oldName} retiré du salon.`;
         await this.saveRoom();
         await this.syncPlayersToD1();
         this.broadcastState();
+        if (!room.isPrivate) await this.notifyMatchmakerPublicRoom();
         return;
       }
 
@@ -1207,6 +1503,7 @@ export class GameRoom extends DurableObject<Env> {
       mode: room.mode ?? 'competitive',
       status: room.status,
       hostUserId: room.hostUserId,
+      isPrivate: room.isPrivate ?? true,
       targetScore: TARGET_SCORE,
       seats: room.seats,
       spectators: this.getSpectators(),
@@ -1272,6 +1569,97 @@ export class GameRoom extends DurableObject<Env> {
     const payload: ServerMessage = { type: 'error', message };
     try {
       ws.send(JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }
+
+  private async tryAutoStartIfAllReady(): Promise<boolean> {
+    const room = this.room;
+    if (!room || room.status !== 'waiting') return false;
+    if (room.seats.every((s) => s.occupied && s.ready)) {
+      await this.startGame();
+      return true;
+    }
+    return false;
+  }
+
+  private getConnectedHumanUsers(): Array<{ userId: string; username: string }> {
+    const map = new Map<string, string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      const m = ws.deserializeAttachment() as SocketMeta | null;
+      if (m && m.userId) map.set(m.userId, m.username);
+    }
+    return Array.from(map.entries()).map(([userId, username]) => ({ userId, username }));
+  }
+
+  private async handleWaitingLobbyPresenceChange(
+    departedUserId: string,
+    explicitLeave: boolean
+  ): Promise<void> {
+    const room = this.room;
+    if (!room || room.status !== 'waiting') return;
+
+    const connectedHumans = this.getConnectedHumanUsers();
+    const stillConnected = connectedHumans.some((h) => h.userId === departedUserId);
+    if (stillConnected) {
+      await this.saveRoom();
+      this.broadcastState();
+      return;
+    }
+
+    // If no humans remain connected in the waiting room:
+    if (connectedHumans.length === 0) {
+      if (explicitLeave) {
+        await this.deleteWaitingRoom();
+        return;
+      }
+      // Schedule a 12s grace period for accidental refreshes before deleting empty lobby
+      const cleanupAt = Date.now() + 12_000;
+      room.pendingAlarmKind = 'lobby_empty_cleanup';
+      room.pendingAlarmAt = cleanupAt;
+      await this.ctx.storage.setAlarm(cleanupAt);
+      await this.saveRoom();
+      return;
+    }
+
+    // Transfer host randomly to another connected human if the host departed
+    if (departedUserId === room.hostUserId) {
+      const rand = new Uint32Array(1);
+      crypto.getRandomValues(rand);
+      const nextHost = connectedHumans[rand[0] % connectedHumans.length];
+      room.hostUserId = nextHost.userId;
+      room.hostUsername = nextHost.username;
+      room.lastActionText = `${nextHost.username} est maintenant le créateur du salon.`;
+      await this.env.DB.prepare('UPDATE games SET host_user_id = ? WHERE id = ?')
+        .bind(nextHost.userId, room.gameId)
+        .run();
+    }
+
+    await this.saveRoom();
+    await this.syncPlayersToD1();
+    this.broadcastState();
+    if (explicitLeave && !room.isPrivate) {
+      await this.notifyMatchmakerPublicRoom();
+    }
+  }
+
+  private async deleteWaitingRoom(): Promise<void> {
+    const room = this.room;
+    if (!room) return;
+    const gameId = room.gameId;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.room = null;
+    await this.env.DB.prepare('DELETE FROM games WHERE id = ?').bind(gameId).run();
+  }
+
+  private async notifyMatchmakerPublicRoom(): Promise<void> {
+    try {
+      const mmId = this.env.MATCHMAKER.idFromName('global');
+      const mmStub = this.env.MATCHMAKER.get(mmId);
+      await mmStub.fetch('https://matchmaker.internal/notify-public-room', { method: 'POST' });
     } catch {
       // ignore
     }

@@ -9,6 +9,7 @@ interface GamePageProps {
   code: string;
   user: UserProfile;
   onLeavePage: () => void;
+  onKicked: (message: string, partyCode?: string | null) => void;
   onOpenRules: () => void;
 }
 
@@ -16,6 +17,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   code,
   user,
   onLeavePage,
+  onKicked,
   onOpenRules,
 }) => {
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
@@ -43,6 +45,9 @@ export const GamePage: React.FC<GamePageProps> = ({
         const msg = JSON.parse(String(ev.data)) as ServerMessage;
         if (msg.type === 'state') {
           setGameState(msg.state);
+        } else if (msg.type === 'kicked') {
+          unmountedRef.current = true;
+          onKicked(msg.message, msg.partyCode ?? null);
         } else if (msg.type === 'error') {
           setToastError(msg.message);
           window.setTimeout(() => setToastError((cur) => (cur === msg.message ? null : cur)), 4000);
@@ -59,6 +64,7 @@ export const GamePage: React.FC<GamePageProps> = ({
     ws.onclose = (ev) => {
       setConnected(false);
       if (unmountedRef.current) return;
+      if (ev.code === 4403) return; // kicked by host
       if (ev.code === 1008 || ev.code === 4404) {
         setFatalError('Partie introuvable ou accès refusé.');
         return;
@@ -67,7 +73,7 @@ export const GamePage: React.FC<GamePageProps> = ({
         connect();
       }, 2000);
     };
-  }, [code]);
+  }, [code, onKicked]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -147,7 +153,10 @@ export const GamePage: React.FC<GamePageProps> = ({
           state={gameState}
           currentUserId={user.id}
           onSend={sendMessage}
-          onLeavePage={onLeavePage}
+          onLeavePage={() => {
+            sendMessage({ type: 'leave_lobby' });
+            onLeavePage();
+          }}
         />
       ) : (
         <GameTable

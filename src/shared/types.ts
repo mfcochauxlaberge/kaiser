@@ -43,6 +43,8 @@ export interface SeatInfo {
   modelId: string | null;
   elo: number | null;
   connected: boolean;
+  ready: boolean;
+  partyId: string | null;
 }
 
 export interface EloChangeInfo {
@@ -108,6 +110,7 @@ export interface PublicGameState {
   mode: GameMode;
   status: GameStatus;
   hostUserId: string;
+  isPrivate: boolean;
   targetScore: number; // 40
   seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
   spectators: SpectatorInfo[];
@@ -254,6 +257,8 @@ export type MatchmakerServerMessage =
       members: PartyMemberInfo[];
       isHost: boolean;
       searching: boolean;
+      elapsedSeconds?: number;
+      searchingCount?: number;
       notice?: string;
     }
   | { type: 'matched'; code: string }
@@ -263,6 +268,7 @@ export type MatchmakerClientMessage =
   | { type: 'cancel' }
   | { type: 'start_party_queue' }
   | { type: 'cancel_party_queue' }
+  | { type: 'leave_party' }
   | { type: 'ping' };
 
 export interface GameListItem {
@@ -270,6 +276,7 @@ export interface GameListItem {
   code: string;
   mode: GameMode;
   status: GameStatus;
+  isPrivate: boolean;
   hostUsername: string;
   team0Score: number;
   team1Score: number;
@@ -293,6 +300,10 @@ export type ClientMessage =
   | { type: 'leave_seat' }
   | { type: 'add_bot'; seat: SeatIndex; modelId: string }
   | { type: 'remove_bot'; seat: SeatIndex }
+  | { type: 'toggle_ready' }
+  | { type: 'set_privacy'; isPrivate: boolean }
+  | { type: 'kick_player'; seat: SeatIndex }
+  | { type: 'leave_lobby' }
   | { type: 'start_game' }
   | { type: 'bid'; pass: boolean; amount?: number; noTrump?: boolean }
   | { type: 'play_card'; cardId: string }
@@ -303,6 +314,7 @@ export type ClientMessage =
 // Server -> Client WebSocket messages
 export type ServerMessage =
   | { type: 'state'; state: PublicGameState }
+  | { type: 'kicked'; message: string; partyCode?: string | null }
   | { type: 'error'; message: string }
   | { type: 'pong'; serverNow: number };
 

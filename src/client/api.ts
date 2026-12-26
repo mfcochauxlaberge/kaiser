@@ -97,18 +97,38 @@ export async function apiGetProfile(
   return apiFetch(`/api/profile/${encodeURIComponent(type)}/${encodeURIComponent(id)}`);
 }
 
-export function buildMatchmakingWsUrl(party?: string): string {
+export function buildMatchmakingWsUrl(party?: string, createIfMissing?: boolean): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const token = getStoredToken();
   const params = new URLSearchParams();
   if (token) params.set('token', token);
   if (party) params.set('party', party);
+  if (createIfMissing) params.set('create', '1');
   const qs = params.toString();
   return `${proto}//${window.location.host}/api/matchmaking/ws${qs ? `?${qs}` : ''}`;
 }
 
-export async function apiCreateGame(): Promise<{ id: string; code: string }> {
-  return apiFetch('/api/games', { method: 'POST' });
+export async function apiCreateGame(partyCode?: string): Promise<{ id: string; code: string }> {
+  return apiFetch('/api/games', {
+    method: 'POST',
+    body: JSON.stringify(partyCode ? { partyCode } : {}),
+  });
+}
+
+export async function apiResolveCode(
+  code: string
+): Promise<{ kind: 'game' | 'party'; code: string }> {
+  return apiFetch(`/api/resolve-code/${encodeURIComponent(code.trim().toUpperCase())}`);
+}
+
+export async function apiJoinGameWithParty(
+  gameCode: string,
+  partyCode: string
+): Promise<{ ok: boolean; code: string }> {
+  return apiFetch(`/api/games/${encodeURIComponent(gameCode.trim().toUpperCase())}/join-party`, {
+    method: 'POST',
+    body: JSON.stringify({ partyCode: partyCode.trim().toUpperCase() }),
+  });
 }
 
 export async function apiGetGames(

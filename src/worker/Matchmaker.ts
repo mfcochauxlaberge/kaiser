@@ -3,22 +3,19 @@ import type {
   MatchmakerClientMessage,
   MatchmakerServerMessage,
   PartyMemberInfo,
-  SeatIndex,
 } from '../shared/types';
-import { generateGameCode, randomId } from './auth';
+import { generateGameCode } from './auth';
 import { DEFAULT_ELO } from './elo';
 import type { Env } from './env';
-import { AI_MODELS, syncAIModelsToD1 } from './models';
 
 interface QueueSocketMeta {
   userId: string;
   username: string;
   elo: number;
-  mode: 'solo' | 'party';
-  partyCode?: string;
-  isPartyHost?: boolean;
-  queued: boolean;
-  joinedAt: number;
+  partyCode: string;
+  isPartyHost: boolean;
+  searching: boolean;
+  searchingSince: number | null;
   matched?: boolean;
 }
 
@@ -27,44 +24,60 @@ interface QueueEntry {
   meta: QueueSocketMeta;
 }
 
-interface QueueUnit {
-  kind: 'solo' | 'duo';
-  id: string;
-  members: QueueEntry[];
-  avgElo: number;
-  joinedAt: number;
-}
-
-interface ParticipantSpec {
-  userId: string | null;
-  username: string;
-  isBot: boolean;
-  modelId: string | null;
-  elo: number;
-  ws?: WebSocket;
-}
-
-const MAX_WAIT_MS = 10_000;
-
-function shuffle<T>(items: T[]): T[] {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i--) {
-    const r = new Uint32Array(1);
-    crypto.getRandomValues(r);
-    const j = r[0] % (i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
-
 export class Matchmaker extends DurableObject<Env> {
-  private matching = false;
+  private finding = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
 
   async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+
+    // Internal check: does a party code exist and who is in it?
+    const checkMatch = url.pathname.match(/^\/check-party\/([A-Za-z0-9]+)$/);
+    if (checkMatch && request.method === 'GET') {
+      const code = checkMatch[1].toUpperCase();
+      const members = this.getPartyMembers(code);
+      return Response.json({
+        exists: members.length > 0,
+        memberCount: members.length,
+        searching: members.some((m) => m.meta.searching),
+        members: members.map((m) => ({
+          userId: m.meta.userId,
+          username: m.meta.username,
+          elo: m.meta.elo,
+          isHost: m.meta.isPartyHost,
+        })),
+      });
+    }
+
+    // Internal notify: a party host created or joined a salon -> bring partner along!
+    if (url.pathname === '/notify-party-matched' && request.method === 'POST') {
+      const body = (await request.json()) as { partyCode: string; gameCode: string };
+      const code = body.partyCode?.trim().toUpperCase();
+      const gameCode = body.gameCode?.trim().toUpperCase();
+      if (code && gameCode) {
+        const members = this.getPartyMembers(code);
+        for (const m of members) {
+          m.ws.serializeAttachment({ ...m.meta, matched: true, searching: false });
+          this.safeSend(m.ws, { type: 'matched', code: gameCode });
+          try {
+            m.ws.close(1000, 'Salon rejoint');
+          } catch {
+            // ignore
+          }
+        }
+      }
+      return Response.json({ ok: true });
+    }
+
+    // Internal notify: a public salon opened or freed a seat -> immediately try matching waiters!
+    if (url.pathname === '/notify-public-room' && request.method === 'POST') {
+      await this.tryFindSalons();
+      return Response.json({ ok: true });
+    }
+
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('WebSocket upgrade required', { status: 426 });
     }
@@ -78,20 +91,20 @@ export class Matchmaker extends DurableObject<Env> {
       return new Response('Authentification requise', { status: 401 });
     }
 
-    const url = new URL(request.url);
-    const partyParam = url.searchParams.get('party')?.trim().toUpperCase() || null;
+    const partyParam = (url.searchParams.get('party') ?? 'NEW').trim().toUpperCase();
+    const createIfMissing = url.searchParams.get('create') === '1';
 
-    // Close any previous duplicate queue/party socket for the same user
+    // Close any previous duplicate home/party socket for the same user
     const affectedPartyCodes = new Set<string>();
     for (const existingWs of this.ctx.getWebSockets()) {
       const meta = existingWs.deserializeAttachment() as QueueSocketMeta | null;
       if (meta && meta.userId === userId) {
-        if (meta.mode === 'party' && meta.partyCode && !meta.matched) {
+        if (meta.partyCode && !meta.matched) {
           affectedPartyCodes.add(meta.partyCode);
         }
-        existingWs.serializeAttachment({ ...meta, matched: true, queued: false });
+        existingWs.serializeAttachment({ ...meta, matched: true, searching: false });
         try {
-          existingWs.close(1000, 'Nouvelle connexion en file');
+          existingWs.close(1000, 'Nouvelle connexion');
         } catch {
           // ignore
         }
@@ -102,34 +115,27 @@ export class Matchmaker extends DurableObject<Env> {
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
 
-    const now = Date.now();
+    let partyCode: string;
+    let isPartyHost = false;
 
-    if (partyParam) {
-      let partyCode: string;
-      let isPartyHost = false;
-
-      if (partyParam === 'NEW') {
-        const activeCodes = new Set(
-          this.getActiveSockets()
-            .map((e) => e.meta.partyCode)
-            .filter((c): c is string => Boolean(c))
-        );
-        partyCode = generateGameCode();
-        for (let i = 0; i < 10 && activeCodes.has(partyCode); i++) {
-          partyCode = generateGameCode();
-        }
-        isPartyHost = true;
-      } else {
-        partyCode = partyParam;
-        const existingMembers = this.getPartyMembers(partyCode);
-        if (existingMembers.length === 0) {
+    if (partyParam === 'NEW' || partyParam === '') {
+      partyCode = this.generateUniquePartyCode();
+      isPartyHost = true;
+    } else {
+      partyCode = partyParam;
+      const existingMembers = this.getPartyMembers(partyCode);
+      if (existingMembers.length === 0) {
+        if (createIfMissing) {
+          isPartyHost = true;
+        } else {
           server.serializeAttachment({
             userId,
             username,
             elo,
-            mode: 'party',
-            queued: false,
-            joinedAt: now,
+            partyCode: '',
+            isPartyHost: false,
+            searching: false,
+            searchingSince: null,
             matched: true,
           } satisfies QueueSocketMeta);
           this.safeSend(server, {
@@ -146,96 +152,77 @@ export class Matchmaker extends DurableObject<Env> {
           }
           return new Response(null, { status: 101, webSocket: client });
         }
-        if (existingMembers.length >= 2) {
-          server.serializeAttachment({
-            userId,
-            username,
-            elo,
-            mode: 'party',
-            queued: false,
-            joinedAt: now,
-            matched: true,
-          } satisfies QueueSocketMeta);
-          this.safeSend(server, {
-            type: 'error',
-            message: 'Cette équipe est déjà complète (2/2).',
-          });
-          try {
-            server.close(1000, 'Équipe complète');
-          } catch {
-            // ignore
-          }
-          for (const oldCode of affectedPartyCodes) {
-            this.handlePartyMemberLeft(oldCode, username);
-          }
-          return new Response(null, { status: 101, webSocket: client });
+      } else if (existingMembers.length >= 2) {
+        server.serializeAttachment({
+          userId,
+          username,
+          elo,
+          partyCode: '',
+          isPartyHost: false,
+          searching: false,
+          searchingSince: null,
+          matched: true,
+        } satisfies QueueSocketMeta);
+        this.safeSend(server, {
+          type: 'error',
+          message: 'Cette équipe est déjà complète (2/2).',
+        });
+        try {
+          server.close(1000, 'Équipe complète');
+        } catch {
+          // ignore
         }
-        if (existingMembers.some((m) => m.meta.queued)) {
-          server.serializeAttachment({
-            userId,
-            username,
-            elo,
-            mode: 'party',
-            queued: false,
-            joinedAt: now,
-            matched: true,
-          } satisfies QueueSocketMeta);
-          this.safeSend(server, {
-            type: 'error',
-            message: 'Cette équipe est déjà en recherche de partie.',
-          });
-          try {
-            server.close(1000, 'Équipe en file');
-          } catch {
-            // ignore
-          }
-          for (const oldCode of affectedPartyCodes) {
-            this.handlePartyMemberLeft(oldCode, username);
-          }
-          return new Response(null, { status: 101, webSocket: client });
-        }
-        isPartyHost = false;
-      }
-
-      const meta: QueueSocketMeta = {
-        userId,
-        username,
-        elo,
-        mode: 'party',
-        partyCode,
-        isPartyHost,
-        queued: false,
-        joinedAt: now,
-      };
-      server.serializeAttachment(meta);
-
-      for (const oldCode of affectedPartyCodes) {
-        if (oldCode !== partyCode) {
+        for (const oldCode of affectedPartyCodes) {
           this.handlePartyMemberLeft(oldCode, username);
         }
+        return new Response(null, { status: 101, webSocket: client });
+      } else if (existingMembers.some((m) => m.meta.searching)) {
+        server.serializeAttachment({
+          userId,
+          username,
+          elo,
+          partyCode: '',
+          isPartyHost: false,
+          searching: false,
+          searchingSince: null,
+          matched: true,
+        } satisfies QueueSocketMeta);
+        this.safeSend(server, {
+          type: 'error',
+          message: 'Cette équipe est déjà en recherche de salon.',
+        });
+        try {
+          server.close(1000, 'Équipe en recherche');
+        } catch {
+          // ignore
+        }
+        for (const oldCode of affectedPartyCodes) {
+          this.handlePartyMemberLeft(oldCode, username);
+        }
+        return new Response(null, { status: 101, webSocket: client });
+      } else {
+        isPartyHost = false;
       }
-
-      this.broadcastPartyState(partyCode);
-      return new Response(null, { status: 101, webSocket: client });
     }
 
-    // Standard solo competitive queue
     const meta: QueueSocketMeta = {
       userId,
       username,
       elo,
-      mode: 'solo',
-      queued: true,
-      joinedAt: now,
+      partyCode,
+      isPartyHost,
+      searching: false,
+      searchingSince: null,
     };
     server.serializeAttachment(meta);
 
     for (const oldCode of affectedPartyCodes) {
-      this.handlePartyMemberLeft(oldCode, username);
+      if (oldCode !== partyCode) {
+        this.handlePartyMemberLeft(oldCode, username);
+      }
     }
 
-    await this.tryMatchAndBroadcast();
-
+    this.broadcastPartyState(partyCode);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -246,34 +233,46 @@ export class Matchmaker extends DurableObject<Env> {
       const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
       if (!meta || meta.matched) return;
 
+      if (msg.type === 'ping') return;
+
       if (msg.type === 'cancel') {
-        ws.serializeAttachment({ ...meta, matched: true, queued: false });
+        ws.serializeAttachment({ ...meta, matched: true, searching: false });
         try {
-          ws.close(1000, 'Annulé par le joueur');
+          ws.close(1000, 'Fermé');
         } catch {
           // ignore
         }
-        if (meta.mode === 'party' && meta.partyCode) {
+        if (meta.partyCode) {
           this.handlePartyMemberLeft(meta.partyCode, meta.username, ws);
         }
-        await this.tryMatchAndBroadcast(ws);
+        return;
+      }
+
+      if (msg.type === 'leave_party') {
+        const oldCode = meta.partyCode;
+        const newCode = this.generateUniquePartyCode();
+        ws.serializeAttachment({
+          ...meta,
+          partyCode: newCode,
+          isPartyHost: true,
+          searching: false,
+          searchingSince: null,
+        });
+        if (oldCode) {
+          this.handlePartyMemberLeft(oldCode, meta.username, ws);
+        }
+        this.broadcastPartyState(newCode);
         return;
       }
 
       if (msg.type === 'start_party_queue') {
-        if (meta.mode !== 'party' || !meta.partyCode) return;
+        if (!meta.partyCode) return;
         const members = this.getPartyMembers(meta.partyCode);
-        if (members.length < 2) {
+        if (members.length === 0) return;
+        if (members.length > 1 && !meta.isPartyHost) {
           this.safeSend(ws, {
             type: 'error',
-            message: 'Il faut 2 joueurs dans l’équipe pour lancer la recherche.',
-          });
-          return;
-        }
-        if (!meta.isPartyHost) {
-          this.safeSend(ws, {
-            type: 'error',
-            message: 'Seul le chef d’équipe peut lancer la recherche.',
+            message: "Seul le chef d'équipe peut lancer la recherche.",
           });
           return;
         }
@@ -281,29 +280,26 @@ export class Matchmaker extends DurableObject<Env> {
         for (const m of members) {
           m.ws.serializeAttachment({
             ...m.meta,
-            queued: true,
-            joinedAt: now,
+            searching: true,
+            searchingSince: now,
           });
         }
         this.broadcastPartyState(meta.partyCode);
-        await this.tryMatchAndBroadcast();
+        await this.tryFindSalons();
         return;
       }
 
       if (msg.type === 'cancel_party_queue') {
-        if (meta.mode !== 'party' || !meta.partyCode) return;
+        if (!meta.partyCode) return;
         const members = this.getPartyMembers(meta.partyCode);
         for (const m of members) {
           m.ws.serializeAttachment({
             ...m.meta,
-            queued: false,
+            searching: false,
+            searchingSince: null,
           });
         }
-        this.broadcastPartyState(
-          meta.partyCode,
-          `Recherche annulée par ${meta.username}.`
-        );
-        await this.tryMatchAndBroadcast();
+        this.broadcastPartyState(meta.partyCode, `Recherche annulée par ${meta.username}.`);
       }
     } catch {
       // ignore malformed messages
@@ -313,8 +309,8 @@ export class Matchmaker extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket): Promise<void> {
     const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
     if (meta && !meta.matched) {
-      ws.serializeAttachment({ ...meta, matched: true, queued: false });
-      if (meta.mode === 'party' && meta.partyCode) {
+      ws.serializeAttachment({ ...meta, matched: true, searching: false });
+      if (meta.partyCode) {
         this.handlePartyMemberLeft(meta.partyCode, meta.username, ws);
       }
     }
@@ -323,7 +319,6 @@ export class Matchmaker extends DurableObject<Env> {
     } catch {
       // ignore
     }
-    await this.tryMatchAndBroadcast(ws);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -331,7 +326,7 @@ export class Matchmaker extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    await this.tryMatchAndBroadcast();
+    await this.tryFindSalons();
   }
 
   private safeSend(ws: WebSocket, payload: MatchmakerServerMessage): void {
@@ -340,6 +335,19 @@ export class Matchmaker extends DurableObject<Env> {
     } catch {
       // ignore
     }
+  }
+
+  private generateUniquePartyCode(): string {
+    const activeCodes = new Set(
+      this.getActiveSockets()
+        .map((e) => e.meta.partyCode)
+        .filter((c): c is string => Boolean(c))
+    );
+    let code = generateGameCode();
+    for (let i = 0; i < 10 && activeCodes.has(code); i++) {
+      code = generateGameCode();
+    }
+    return code;
   }
 
   private getActiveSockets(excludeWs?: WebSocket): QueueEntry[] {
@@ -358,11 +366,8 @@ export class Matchmaker extends DurableObject<Env> {
   }
 
   private getPartyMembers(partyCode: string, excludeWs?: WebSocket): QueueEntry[] {
-    const members = this.getActiveSockets(excludeWs).filter(
-      (e) => e.meta.mode === 'party' && e.meta.partyCode === partyCode
-    );
-    // Keep host first
-    members.sort((a, b) => Number(Boolean(b.meta.isPartyHost)) - Number(Boolean(a.meta.isPartyHost)));
+    const members = this.getActiveSockets(excludeWs).filter((e) => e.meta.partyCode === partyCode);
+    members.sort((a, b) => Number(b.meta.isPartyHost) - Number(a.meta.isPartyHost));
     return members;
   }
 
@@ -374,19 +379,19 @@ export class Matchmaker extends DurableObject<Env> {
     const remaining = this.getPartyMembers(partyCode, excludeWs);
     if (remaining.length === 0) return;
 
-    // Unqueue remaining member and promote them to host so they can invite another partner
     for (let i = 0; i < remaining.length; i++) {
       const m = remaining[i];
       m.ws.serializeAttachment({
         ...m.meta,
-        queued: false,
+        searching: false,
+        searchingSince: null,
         isPartyHost: i === 0,
       });
     }
     this.broadcastPartyState(partyCode, `${departedUsername} a quitté l'équipe.`);
   }
 
-  private broadcastPartyState(partyCode: string, notice?: string): void {
+  private broadcastPartyState(partyCode: string, notice?: string, searchingCount?: number): void {
     const members = this.getPartyMembers(partyCode);
     if (members.length === 0) return;
 
@@ -394,451 +399,114 @@ export class Matchmaker extends DurableObject<Env> {
       userId: m.meta.userId,
       username: m.meta.username,
       elo: m.meta.elo,
-      isHost: Boolean(m.meta.isPartyHost),
+      isHost: m.meta.isPartyHost,
     }));
-    const searching = members.length === 2 && members.every((m) => m.meta.queued);
+    const searching = members.every((m) => m.meta.searching);
+    const since = members[0].meta.searchingSince;
+    const elapsedSeconds =
+      searching && since ? Math.max(0, Math.floor((Date.now() - since) / 1000)) : 0;
 
     for (const m of members) {
       this.safeSend(m.ws, {
         type: 'party',
         partyCode,
         members: memberInfos,
-        isHost: Boolean(m.meta.isPartyHost),
+        isHost: m.meta.isPartyHost,
         searching,
+        elapsedSeconds,
+        searchingCount,
         notice,
       });
     }
   }
 
-  private getQueuedUnits(excludeWs?: WebSocket): { solos: QueueUnit[]; duos: QueueUnit[] } {
-    const active = this.getActiveSockets(excludeWs).filter((e) => e.meta.queued);
-    const solos: QueueUnit[] = [];
-    const partyMap = new Map<string, QueueEntry[]>();
-
-    for (const entry of active) {
-      if (entry.meta.mode === 'party' && entry.meta.partyCode) {
-        const list = partyMap.get(entry.meta.partyCode) ?? [];
-        list.push(entry);
-        partyMap.set(entry.meta.partyCode, list);
-      } else {
-        solos.push({
-          kind: 'solo',
-          id: entry.meta.userId,
-          members: [entry],
-          avgElo: entry.meta.elo,
-          joinedAt: entry.meta.joinedAt,
-        });
-      }
-    }
-
-    const duos: QueueUnit[] = [];
-    for (const [code, members] of partyMap.entries()) {
-      if (members.length === 2) {
-        duos.push({
-          kind: 'duo',
-          id: code,
-          members,
-          avgElo: (members[0].meta.elo + members[1].meta.elo) / 2,
-          joinedAt: Math.min(members[0].meta.joinedAt, members[1].meta.joinedAt),
-        });
-      } else {
-        // Defensive: incomplete party should not stay queued
-        for (const m of members) {
-          m.ws.serializeAttachment({ ...m.meta, queued: false, isPartyHost: true });
-        }
-        this.broadcastPartyState(code);
-      }
-    }
-
-    solos.sort((a, b) => a.joinedAt - b.joinedAt);
-    duos.sort((a, b) => a.joinedAt - b.joinedAt);
-    return { solos, duos };
-  }
-
-  private markUnitsMatched(units: QueueUnit[]): void {
-    for (const u of units) {
-      for (const m of u.members) {
-        m.ws.serializeAttachment({ ...m.meta, matched: true, queued: false });
-      }
-    }
-  }
-
-  private async tryMatchAndBroadcast(excludeWs?: WebSocket): Promise<void> {
-    // Prevent concurrent matching (e.g. alarm + webSocketClose racing during D1/DO awaits)
-    if (this.matching) return;
-    this.matching = true;
+  private async tryFindSalons(): Promise<void> {
+    if (this.finding) return;
+    this.finding = true;
 
     try {
-      let { solos, duos } = this.getQueuedUnits(excludeWs);
-      const now = Date.now();
+      const active = this.getActiveSockets().filter((e) => e.meta.searching && e.meta.partyCode);
+      if (active.length === 0) return;
 
-      // 1. Priority: Duo vs Duo (4 humans)
-      while (duos.length >= 2) {
-        const byElo = [...duos].sort((a, b) => a.avgElo - b.avgElo);
-        let bestIdx = -1;
-        let bestDiff = Infinity;
-
-        for (let i = 0; i < byElo.length - 1; i++) {
-          const d1 = byElo[i];
-          const d2 = byElo[i + 1];
-          const diff = Math.abs(d1.avgElo - d2.avgElo);
-          const maxWaitSec = Math.max(now - d1.joinedAt, now - d2.joinedAt) / 1000;
-          const allowedDiff = 150 + maxWaitSec * 60;
-          if (diff <= allowedDiff && diff < bestDiff) {
-            bestDiff = diff;
-            bestIdx = i;
-          }
-        }
-
-        if (bestIdx === -1) break;
-        const d1 = byElo[bestIdx];
-        const d2 = byElo[bestIdx + 1];
-        this.markUnitsMatched([d1, d2]);
-        duos = duos.filter((d) => d.id !== d1.id && d.id !== d2.id);
-        await this.launchCompetitiveGame({
-          lockedTeam0: d1.members,
-          lockedTeam1: d2.members,
-          freeHumans: [],
-        });
+      // Group searching sockets by partyCode
+      const byParty = new Map<string, QueueEntry[]>();
+      for (const e of active) {
+        const list = byParty.get(e.meta.partyCode) ?? [];
+        list.push(e);
+        byParty.set(e.meta.partyCode, list);
       }
 
-      // 2. Duo vs 2 Solos (4 humans)
-      while (duos.length >= 1 && solos.length >= 2) {
-        let matchedCombo: { duo: QueueUnit; s1: QueueUnit; s2: QueueUnit } | null = null;
-        let bestScore = Infinity;
+      const searchingParties = Array.from(byParty.entries())
+        .map(([partyCode, members]) => ({
+          partyCode,
+          members,
+          since: Math.min(...members.map((m) => m.meta.searchingSince ?? Date.now())),
+        }))
+        .sort((a, b) => a.since - b.since);
 
-        for (const duo of duos) {
-          for (let i = 0; i < solos.length; i++) {
-            for (let j = i + 1; j < solos.length; j++) {
-              const s1 = solos[i];
-              const s2 = solos[j];
-              const soloAvg = (s1.avgElo + s2.avgElo) / 2;
-              const teamDiff = Math.abs(duo.avgElo - soloAvg);
-              const soloSpread = Math.abs(s1.avgElo - s2.avgElo);
-              const maxWaitSec =
-                Math.max(now - duo.joinedAt, now - s1.joinedAt, now - s2.joinedAt) / 1000;
-              const allowedTeamDiff = 150 + maxWaitSec * 60;
-              const allowedSoloSpread = 250 + maxWaitSec * 60;
-              if (teamDiff <= allowedTeamDiff && soloSpread <= allowedSoloSpread) {
-                const score = teamDiff + soloSpread * 0.25;
-                if (score < bestScore) {
-                  bestScore = score;
-                  matchedCombo = { duo, s1, s2 };
-                }
-              }
-            }
-          }
-        }
+      // Query open public waiting salons from D1
+      const { results } = await this.env.DB.prepare(
+        `SELECT code FROM games WHERE status = 'waiting' AND is_private = 0 ORDER BY created_at ASC LIMIT 30`
+      ).all();
+      const publicCodes = ((results ?? []) as Array<Record<string, unknown>>).map((r) =>
+        String(r.code)
+      );
 
-        if (!matchedCombo) break;
-        const { duo, s1, s2 } = matchedCombo;
-        this.markUnitsMatched([duo, s1, s2]);
-        duos = duos.filter((d) => d.id !== duo.id);
-        solos = solos.filter((s) => s.id !== s1.id && s.id !== s2.id);
-        await this.launchCompetitiveGame({
-          lockedTeam0: duo.members,
-          freeHumans: [s1.members[0], s2.members[0]],
-        });
-      }
+      const stillSearching: typeof searchingParties = [];
 
-      // 3. 4 Solos (4 humans)
-      while (solos.length >= 4) {
-        const byElo = [...solos].sort((a, b) => a.avgElo - b.avgElo);
-        let bestStart = -1;
-        let bestSpread = Infinity;
+      for (const party of searchingParties) {
+        let assignedCode: string | null = null;
 
-        for (let i = 0; i <= byElo.length - 4; i++) {
-          const group = byElo.slice(i, i + 4);
-          const spread = group[3].avgElo - group[0].avgElo;
-          const maxWaitSec = Math.max(...group.map((g) => (now - g.joinedAt) / 1000));
-          const allowedSpread = 150 + maxWaitSec * 60;
-          if (spread <= allowedSpread && spread < bestSpread) {
-            bestSpread = spread;
-            bestStart = i;
-          }
-        }
-
-        if (bestStart === -1) break;
-        const chosen = byElo.slice(bestStart, bestStart + 4);
-        const chosenIds = new Set(chosen.map((c) => c.id));
-        this.markUnitsMatched(chosen);
-        solos = solos.filter((s) => !chosenIds.has(s.id));
-        await this.launchCompetitiveGame({
-          freeHumans: chosen.map((c) => c.members[0]),
-        });
-      }
-
-      // 4. If any unit (solo or duo) has waited >= 10 seconds, match them with closest waiting units + AI models
-      let allUnits: QueueUnit[] = [...duos, ...solos].sort((a, b) => a.joinedAt - b.joinedAt);
-      while (allUnits.length > 0 && now - allUnits[0].joinedAt >= MAX_WAIT_MS) {
-        const anchor = allUnits[0];
-        const rest = allUnits.slice(1);
-
-        if (anchor.kind === 'duo') {
-          const otherDuos = rest
-            .filter((u) => u.kind === 'duo')
-            .sort((a, b) => Math.abs(a.avgElo - anchor.avgElo) - Math.abs(b.avgElo - anchor.avgElo));
-
-          if (otherDuos.length > 0) {
-            const partnerDuo = otherDuos[0];
-            this.markUnitsMatched([anchor, partnerDuo]);
-            allUnits = rest.filter((u) => u.id !== partnerDuo.id);
-            await this.launchCompetitiveGame({
-              lockedTeam0: anchor.members,
-              lockedTeam1: partnerDuo.members,
-              freeHumans: [],
-            });
-          } else {
-            const otherSolos = rest
-              .filter((u) => u.kind === 'solo')
-              .sort(
-                (a, b) => Math.abs(a.avgElo - anchor.avgElo) - Math.abs(b.avgElo - anchor.avgElo)
-              )
-              .slice(0, 2);
-            const chosenIds = new Set(otherSolos.map((s) => s.id));
-            this.markUnitsMatched([anchor, ...otherSolos]);
-            allUnits = rest.filter((u) => !chosenIds.has(u.id));
-            await this.launchCompetitiveGame({
-              lockedTeam0: anchor.members,
-              freeHumans: otherSolos.map((s) => s.members[0]),
-            });
-          }
-        } else {
-          // Anchor is a solo player
-          const waitingDuos = rest
-            .filter((u) => u.kind === 'duo')
-            .sort((a, b) => Math.abs(a.avgElo - anchor.avgElo) - Math.abs(b.avgElo - anchor.avgElo));
-
-          if (waitingDuos.length > 0) {
-            const duo = waitingDuos[0];
-            const extraSolo = rest
-              .filter((u) => u.kind === 'solo')
-              .sort((a, b) => Math.abs(a.avgElo - duo.avgElo) - Math.abs(b.avgElo - duo.avgElo))
-              .slice(0, 1);
-            const chosenUnits = [anchor, duo, ...extraSolo];
-            const chosenIds = new Set(chosenUnits.map((u) => u.id));
-            this.markUnitsMatched(chosenUnits);
-            allUnits = rest.filter((u) => !chosenIds.has(u.id));
-            await this.launchCompetitiveGame({
-              lockedTeam0: duo.members,
-              freeHumans: [anchor.members[0], ...extraSolo.map((s) => s.members[0])],
-            });
-          } else {
-            const otherSolos = rest
-              .filter((u) => u.kind === 'solo')
-              .sort(
-                (a, b) => Math.abs(a.avgElo - anchor.avgElo) - Math.abs(b.avgElo - anchor.avgElo)
-              )
-              .slice(0, 3);
-            const chosenUnits = [anchor, ...otherSolos];
-            const chosenIds = new Set(chosenUnits.map((u) => u.id));
-            this.markUnitsMatched(chosenUnits);
-            allUnits = rest.filter((u) => !chosenIds.has(u.id));
-            await this.launchCompetitiveGame({
-              freeHumans: chosenUnits.map((u) => u.members[0]),
-            });
-          }
-        }
-      }
-
-      // 5. Broadcast queue status to remaining waiting players & schedule next 1s tick
-      if (allUnits.length > 0) {
-        const totalWaitingHumans = allUnits.reduce((sum, u) => sum + u.members.length, 0);
-        for (const unit of allUnits) {
-          const elapsedSeconds = Math.max(0, Math.floor((now - unit.joinedAt) / 1000));
-          const partyMembers: PartyMemberInfo[] | undefined =
-            unit.kind === 'duo'
-              ? unit.members.map((m) => ({
+        for (const roomCode of publicCodes) {
+          const doId = this.env.GAME_ROOM.idFromName(roomCode);
+          const stub = this.env.GAME_ROOM.get(doId);
+          try {
+            const res = await stub.fetch('https://room.internal/assign-waiting', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                partyId: party.members.length === 2 ? party.partyCode : null,
+                players: party.members.map((m) => ({
                   userId: m.meta.userId,
                   username: m.meta.username,
                   elo: m.meta.elo,
-                  isHost: Boolean(m.meta.isPartyHost),
-                }))
-              : undefined;
-
-          for (const entry of unit.members) {
-            const msg: MatchmakerServerMessage = {
-              type: 'queue',
-              waitingCount: totalWaitingHumans,
-              elapsedSeconds,
-              maxWaitSeconds: Math.floor(MAX_WAIT_MS / 1000),
-              yourElo: entry.meta.elo,
-              partyCode: unit.kind === 'duo' ? unit.id : undefined,
-              partyMembers,
-            };
-            this.safeSend(entry.ws, msg);
+                })),
+              }),
+            });
+            if (res.ok) {
+              assignedCode = roomCode;
+              break;
+            }
+          } catch {
+            // ignore room error and try next salon
           }
         }
-        await this.ctx.storage.setAlarm(now + 1000);
-      }
-    } finally {
-      this.matching = false;
-    }
-  }
 
-  private async pickUniqueAIModels(count: number, targetElo: number): Promise<ParticipantSpec[]> {
-    if (count <= 0) return [];
-    const registeredIds = new Set(AI_MODELS.map((m) => m.id));
-    const { results } = await this.env.DB.prepare('SELECT id, name, elo FROM ai_models').all();
-
-    const eloById = new Map<string, number>();
-    for (const r of (results ?? []) as Array<Record<string, unknown>>) {
-      eloById.set(String(r.id), Number(r.elo ?? DEFAULT_ELO));
-    }
-
-    // Shuffle first to break Elo ties randomly, then pick closest-caliber distinct models
-    const candidates = shuffle(
-      AI_MODELS.filter((m) => registeredIds.has(m.id)).map((m) => ({
-        id: m.id,
-        name: m.name,
-        elo: eloById.get(m.id) ?? DEFAULT_ELO,
-      }))
-    ).sort((a, b) => Math.abs(a.elo - targetElo) - Math.abs(b.elo - targetElo));
-
-    return candidates.slice(0, count).map((model) => ({
-      userId: null,
-      username: model.name,
-      isBot: true,
-      modelId: model.id,
-      elo: model.elo,
-    }));
-  }
-
-  private toHumanSpec(entry: QueueEntry): ParticipantSpec {
-    return {
-      userId: entry.meta.userId,
-      username: entry.meta.username,
-      isBot: false,
-      modelId: null,
-      elo: entry.meta.elo,
-      ws: entry.ws,
-    };
-  }
-
-  private async launchCompetitiveGame(config: {
-    lockedTeam0?: QueueEntry[];
-    lockedTeam1?: QueueEntry[];
-    freeHumans: QueueEntry[];
-  }): Promise<void> {
-    await syncAIModelsToD1(this.env);
-
-    const allHumans: QueueEntry[] = [
-      ...(config.lockedTeam0 ?? []),
-      ...(config.lockedTeam1 ?? []),
-      ...config.freeHumans,
-    ];
-    const avgHumanElo =
-      allHumans.reduce((sum, h) => sum + h.meta.elo, 0) / Math.max(1, allHumans.length);
-
-    let orderedSeats: ParticipantSpec[];
-    let premadeTeams: [boolean, boolean] = [false, false];
-
-    if (config.lockedTeam0 && config.lockedTeam1) {
-      // Duo vs Duo: randomly assign which duo gets Team 0 (seats 0 & 2) vs Team 1 (seats 1 & 3)
-      const swap = shuffle([false, true])[0];
-      const t0 = shuffle((swap ? config.lockedTeam1 : config.lockedTeam0).map((h) => this.toHumanSpec(h)));
-      const t1 = shuffle((swap ? config.lockedTeam0 : config.lockedTeam1).map((h) => this.toHumanSpec(h)));
-      orderedSeats = [t0[0], t1[0], t0[1], t1[1]];
-      premadeTeams = [true, true];
-    } else if (config.lockedTeam0) {
-      // One Duo vs (freeHumans + AIs)
-      const duoSpecs = shuffle(config.lockedTeam0.map((h) => this.toHumanSpec(h)));
-      const oppHumans = config.freeHumans.map((h) => this.toHumanSpec(h));
-      const oppAis = await this.pickUniqueAIModels(2 - oppHumans.length, avgHumanElo);
-      const oppSpecs = shuffle([...oppHumans, ...oppAis]);
-
-      const duoIsTeam0 = shuffle([true, false])[0];
-      const t0 = duoIsTeam0 ? duoSpecs : oppSpecs;
-      const t1 = duoIsTeam0 ? oppSpecs : duoSpecs;
-      orderedSeats = [t0[0], t1[0], t0[1], t1[1]];
-      premadeTeams = duoIsTeam0 ? [true, false] : [false, true];
-    } else {
-      // All solo humans + AIs
-      const humanSpecs = config.freeHumans.map((h) => this.toHumanSpec(h));
-      const aiSpecs = await this.pickUniqueAIModels(4 - humanSpecs.length, avgHumanElo);
-
-      // Existing rule: if 2 solo humans + 2 AIs, NEVER put both solo humans on the same team
-      if (humanSpecs.length === 2) {
-        const shuffledHumans = shuffle(humanSpecs);
-        const shuffledAis = shuffle(aiSpecs);
-        const t0 = shuffle([shuffledHumans[0], shuffledAis[0]]);
-        const t1 = shuffle([shuffledHumans[1], shuffledAis[1]]);
-        orderedSeats = [t0[0], t1[0], t0[1], t1[1]];
-      } else {
-        orderedSeats = shuffle([...humanSpecs, ...aiSpecs]);
-      }
-      premadeTeams = [false, false];
-    }
-
-    // Create game in D1
-    const gameId = randomId(16);
-    let code = generateGameCode();
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const exists = await this.env.DB.prepare('SELECT id FROM games WHERE code = ?')
-        .bind(code)
-        .first();
-      if (!exists) break;
-      code = generateGameCode();
-    }
-
-    const hostUserId = allHumans[0].meta.userId;
-    const hostUsername = allHumans[0].meta.username;
-    const now = Date.now();
-
-    await this.env.DB.prepare(
-      `INSERT INTO games (id, code, mode, status, host_user_id, created_at, started_at, last_activity_at)
-       VALUES (?, ?, 'competitive', 'playing', ?, ?, ?, ?)`
-    )
-      .bind(gameId, code, hostUserId, now, now, now)
-      .run();
-
-    // Initialize & auto-start GameRoom in competitive mode
-    const doId = this.env.GAME_ROOM.idFromName(code);
-    const stub = this.env.GAME_ROOM.get(doId);
-    const initRes = await stub.fetch('https://room.internal/init-competitive', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        gameId,
-        code,
-        hostUserId,
-        hostUsername,
-        premadeTeams,
-        seats: orderedSeats.map((p, idx) => ({
-          seat: idx as SeatIndex,
-          userId: p.userId,
-          username: p.username,
-          isBot: p.isBot,
-          modelId: p.modelId,
-          elo: p.elo,
-        })),
-      }),
-    });
-
-    if (!initRes.ok) {
-      for (const h of allHumans) {
-        this.safeSend(h.ws, {
-          type: 'error',
-          message: 'Impossible de démarrer la partie compétitive.',
-        });
-        try {
-          h.ws.close(1011, 'Init failed');
-        } catch {
-          // ignore
+        if (assignedCode) {
+          for (const m of party.members) {
+            m.ws.serializeAttachment({ ...m.meta, matched: true, searching: false });
+            this.safeSend(m.ws, { type: 'matched', code: assignedCode });
+            try {
+              m.ws.close(1000, 'Salon trouvé');
+            } catch {
+              // ignore
+            }
+          }
+        } else {
+          stillSearching.push(party);
         }
       }
-      return;
-    }
 
-    // Notify all matched human clients to redirect to /partie/:code
-    const matchedMsg: MatchmakerServerMessage = { type: 'matched', code };
-    for (const h of allHumans) {
-      this.safeSend(h.ws, matchedMsg);
-      try {
-        h.ws.close(1000, 'Match trouvé');
-      } catch {
-        // ignore
+      // Broadcast updated elapsed search time & keep searching indefinitely every 2s
+      if (stillSearching.length > 0) {
+        const totalSearchingPlayers = stillSearching.reduce((sum, p) => sum + p.members.length, 0);
+        for (const p of stillSearching) {
+          this.broadcastPartyState(p.partyCode, undefined, totalSearchingPlayers);
+        }
+        await this.ctx.storage.setAlarm(Date.now() + 2000);
       }
+    } finally {
+      this.finding = false;
     }
   }
 }

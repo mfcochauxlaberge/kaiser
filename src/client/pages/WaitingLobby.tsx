@@ -3,13 +3,18 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  CheckCircle2,
+  Circle,
   Copy,
-  Play,
+  Crown,
+  Globe,
+  Link2,
+  Lock,
   Trash2,
   Trophy,
   UserCheck,
+  UserX,
   Users,
-  Link2,
   Armchair,
 } from 'lucide-react';
 import {
@@ -40,7 +45,11 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
   const [models, setModels] = useState<AIModelSummary[]>([]);
   const [selectedModelBySeat, setSelectedModelBySeat] = useState<Record<number, string>>({});
 
+  const isHost = currentUserId === state.hostUserId;
+  const mySeatInfo = state.seats.find((s) => !s.isBot && s.userId === currentUserId) ?? null;
+
   useEffect(() => {
+    if (!isHost) return;
     let active = true;
     apiGetModels()
       .then((res) => {
@@ -52,7 +61,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isHost]);
 
   const seatedModelIds = new Set(
     state.seats.filter((s) => s.occupied && s.modelId).map((s) => s.modelId as string)
@@ -60,10 +69,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
   const availableModels = models.filter((m) => !seatedModelIds.has(m.id));
 
   const inviteUrl = `${window.location.origin}/partie/${state.code}`;
-  const allOccupied = state.seats.every((s) => s.occupied);
-  const canStart =
-    allOccupied &&
-    (currentUserId === state.hostUserId || state.seats.some((s) => s.userId === currentUserId));
+  const readyCount = state.seats.filter((s) => s.occupied && s.ready).length;
 
   const copyCode = async () => {
     await navigator.clipboard.writeText(state.code).catch(() => {});
@@ -98,7 +104,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
               : 'bg-stone-50/80 border-dashed border-stone-300'
         }`}
       >
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between gap-2 mb-3">
           <span
             className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
               isTeamA ? 'bg-teal-100 text-teal-800' : 'bg-indigo-100 text-indigo-800'
@@ -108,11 +114,24 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
           </span>
           {seat.occupied && (
             <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                seat.connected ? 'bg-emerald-500' : 'bg-stone-400'
+              className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                seat.ready
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                  : 'bg-stone-100 text-stone-500 border border-stone-200'
               }`}
-              title={seat.connected ? 'Connecté' : 'Déconnecté'}
-            />
+            >
+              {seat.ready ? (
+                <>
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  Prêt
+                </>
+              ) : (
+                <>
+                  <Circle className="w-3 h-3 text-stone-400" />
+                  Pas prêt
+                </>
+              )}
+            </span>
           )}
         </div>
 
@@ -120,7 +139,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
           <div className="space-y-3">
             <div className="flex items-center gap-3">
               <div
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-lg ${
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-lg shrink-0 ${
                   seat.isBot
                     ? 'bg-amber-100 text-amber-800 border border-amber-200'
                     : isTeamA
@@ -132,20 +151,25 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="font-bold text-stone-900 truncate flex items-center gap-1.5">
-                  {seat.username}
+                  {seat.userId === state.hostUserId && (
+                    <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  )}
+                  <span className="truncate">{seat.username}</span>
                   {isMe && (
-                    <span className="text-[10px] uppercase bg-teal-600 text-white font-bold px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] uppercase bg-teal-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">
                       Vous
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-stone-500 flex items-center gap-1.5">
+                <div className="text-xs text-stone-500 flex items-center gap-1.5 flex-wrap">
                   <span>
                     {seat.isBot
                       ? 'IA classée'
                       : seat.userId === state.hostUserId
-                        ? 'Hôte de la partie'
-                        : 'Joueur'}
+                        ? 'Créateur'
+                        : seat.partyId
+                          ? 'En équipe'
+                          : 'Joueur'}
                   </span>
                   {seat.elo !== null && (
                     <span className="font-mono font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded text-[10px]">
@@ -157,16 +181,30 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
             </div>
 
             {isMe && (
-              <button
-                type="button"
-                onClick={() => onSend({ type: 'leave_seat' })}
-                className="w-full rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold py-2 transition cursor-pointer"
-              >
-                Quitter ce siège
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'toggle_ready' })}
+                  className={`flex-1 rounded-xl font-bold py-2 text-xs transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                    seat.ready
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs'
+                      : 'bg-teal-600 hover:bg-teal-500 text-white shadow-xs'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {seat.ready ? 'Prêt (annuler)' : 'Je suis prêt'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSend({ type: 'leave_seat' })}
+                  className="rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold px-3 py-2 transition cursor-pointer"
+                >
+                  Quitter
+                </button>
+              </div>
             )}
 
-            {seat.isBot && (
+            {seat.isBot && isHost && (
               <button
                 type="button"
                 onClick={() => onSend({ type: 'remove_bot', seat: seatIndex })}
@@ -174,6 +212,17 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Retirer l&apos;IA
+              </button>
+            )}
+
+            {!seat.isBot && !isMe && isHost && (
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'kick_player', seat: seatIndex })}
+                className="w-full rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-bold py-2 transition flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <UserX className="w-3.5 h-3.5" />
+                {seat.partyId ? "Renvoyer l'équipe" : 'Renvoyer'}
               </button>
             )}
           </div>
@@ -188,50 +237,52 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
               Choisir ce siège
             </button>
 
-            <div className="pt-2 border-t border-stone-200 space-y-2">
-              <div className="text-[11px] font-semibold text-stone-500 flex items-center gap-1">
-                <Bot className="w-3.5 h-3.5 text-amber-600" />
-                Ou ajouter une IA classée :
+            {isHost && (
+              <div className="pt-2 border-t border-stone-200 space-y-2">
+                <div className="text-[11px] font-semibold text-stone-500 flex items-center gap-1">
+                  <Bot className="w-3.5 h-3.5 text-amber-600" />
+                  Ou ajouter une IA classée :
+                </div>
+                {availableModels.length > 0 ? (
+                  <div className="flex gap-1.5">
+                    <select
+                      aria-label={`Modèle IA pour le siège ${seatIndex + 1}`}
+                      value={chosenModelId}
+                      onChange={(e) =>
+                        setSelectedModelBySeat((prev) => ({
+                          ...prev,
+                          [seatIndex]: e.target.value,
+                        }))
+                      }
+                      className="flex-1 min-w-0 rounded-xl bg-white border border-stone-200 px-2.5 py-1.5 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                    >
+                      {availableModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.elo} Elo)
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!chosenModelId}
+                      onClick={() =>
+                        chosenModelId &&
+                        onSend({ type: 'add_bot', seat: seatIndex, modelId: chosenModelId })
+                      }
+                      className="rounded-xl bg-amber-100 hover:bg-amber-200 disabled:opacity-40 border border-amber-300 text-amber-900 px-3 py-1.5 text-xs font-bold transition cursor-pointer shrink-0"
+                    >
+                      + IA
+                    </button>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-stone-400 italic">
+                    {models.length === 0
+                      ? 'Chargement des IA…'
+                      : 'Toutes les IA disponibles sont déjà assises.'}
+                  </div>
+                )}
               </div>
-              {availableModels.length > 0 ? (
-                <div className="flex gap-1.5">
-                  <select
-                    aria-label={`Modèle IA pour le siège ${seatIndex + 1}`}
-                    value={chosenModelId}
-                    onChange={(e) =>
-                      setSelectedModelBySeat((prev) => ({
-                        ...prev,
-                        [seatIndex]: e.target.value,
-                      }))
-                    }
-                    className="flex-1 min-w-0 rounded-xl bg-white border border-stone-200 px-2.5 py-1.5 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-400"
-                  >
-                    {availableModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.elo} Elo)
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={!chosenModelId}
-                    onClick={() =>
-                      chosenModelId &&
-                      onSend({ type: 'add_bot', seat: seatIndex, modelId: chosenModelId })
-                    }
-                    className="rounded-xl bg-amber-100 hover:bg-amber-200 disabled:opacity-40 border border-amber-300 text-amber-900 px-3 py-1.5 text-xs font-bold transition cursor-pointer shrink-0"
-                  >
-                    + IA
-                  </button>
-                </div>
-              ) : (
-                <div className="text-[11px] text-stone-400 italic">
-                  {models.length === 0
-                    ? 'Chargement des IA…'
-                    : 'Toutes les IA disponibles sont déjà assises.'}
-                </div>
-              )}
-            </div>
+            )}
           </div>
         )}
       </div>
@@ -249,10 +300,56 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
             className="flex items-center gap-2 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 px-4 py-2.5 text-sm font-semibold text-stone-700 transition cursor-pointer shadow-xs"
           >
             <ArrowLeft className="w-4 h-4" />
-            Accueil
+            Quitter le salon
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Privacy toggle (Host) or badge (Guests) */}
+            {isHost ? (
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'set_privacy', isPrivate: !state.isPrivate })}
+                className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm font-bold transition cursor-pointer shadow-xs ${
+                  state.isPrivate
+                    ? 'bg-stone-800 hover:bg-stone-700 border-stone-700 text-white'
+                    : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-600 text-white'
+                }`}
+                title="Cliquer pour basculer entre Privé et Public"
+              >
+                {state.isPrivate ? (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    Privé
+                  </>
+                ) : (
+                  <>
+                    <Globe className="w-4 h-4" />
+                    Public
+                  </>
+                )}
+              </button>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold ${
+                  state.isPrivate
+                    ? 'bg-stone-100 border-stone-200 text-stone-700'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                }`}
+              >
+                {state.isPrivate ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    Salon privé
+                  </>
+                ) : (
+                  <>
+                    <Globe className="w-3.5 h-3.5" />
+                    Salon public
+                  </>
+                )}
+              </span>
+            )}
+
             <div className="flex items-center gap-2 rounded-xl bg-white border border-teal-200 px-3.5 py-2 shadow-xs">
               <span className="text-xs text-stone-500">Code :</span>
               <span className="font-mono text-base sm:text-lg font-extrabold tracking-widest text-teal-800">
@@ -289,24 +386,32 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
             <div>
               <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-200 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 mb-2">
                 <Trophy className="w-3.5 h-3.5 text-amber-600" />
-                Match classé Elo
+                Match classé Elo · {readyCount} / 4 prêts
               </div>
               <h1 className="font-display text-3xl font-bold text-stone-900">Salon en attente</h1>
               <p className="text-sm text-stone-500 mt-1">
-                Choisissez votre siège ou ajoutez des IA classées. Les partenaires s&apos;assoient
-                face à face (Nord &amp; Sud contre Est &amp; Ouest).
+                La partie démarre automatiquement dès que les 4 sièges sont occupés et que tout le
+                monde est prêt.{' '}
+                {state.isPrivate
+                  ? 'Salon privé : seuls les joueurs invités par code peuvent entrer.'
+                  : 'Salon public : des joueurs en recherche peuvent remplir les sièges vides.'}
               </p>
             </div>
 
-            <button
-              type="button"
-              disabled={!canStart}
-              onClick={() => onSend({ type: 'start_game' })}
-              className="rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold px-7 py-3.5 shadow-md shadow-teal-600/20 transition flex items-center justify-center gap-2.5 cursor-pointer shrink-0"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              Démarrer la partie
-            </button>
+            {mySeatInfo && (
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'toggle_ready' })}
+                className={`rounded-2xl font-extrabold px-7 py-3.5 shadow-md transition flex items-center justify-center gap-2.5 cursor-pointer shrink-0 ${
+                  mySeatInfo.ready
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
+                    : 'bg-teal-600 hover:bg-teal-500 text-white shadow-teal-600/20'
+                }`}
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                {mySeatInfo.ready ? 'Prêt ! (Cliquer pour annuler)' : 'Je suis prêt'}
+              </button>
+            )}
           </div>
 
           {/* Table visual grid */}
@@ -324,7 +429,7 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
               </div>
               <div className="font-display text-lg font-bold text-stone-900">Kaiser</div>
               <div className="text-xs font-semibold text-teal-800 mt-1">
-                {state.seats.filter((s) => s.occupied).length} / 4 joueurs prêts
+                {readyCount} / 4 joueurs prêts
               </div>
               <div className="text-[11px] text-stone-600 mt-1.5">
                 40 points · 10 min / tour · Elo
