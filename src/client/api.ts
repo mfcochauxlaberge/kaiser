@@ -1,4 +1,10 @@
-import type { AIModelSummary, GameListItem, LeaderboardEntry, UserProfile } from '../shared/types';
+import type {
+  AIModelSummary,
+  CompetitorProfile,
+  GameListItem,
+  LeaderboardEntry,
+  UserProfile,
+} from '../shared/types';
 
 const TOKEN_KEY = 'kaiser_auth_token';
 
@@ -82,6 +88,13 @@ export async function apiGetLeaderboard(): Promise<{ entries: LeaderboardEntry[]
 
 export async function apiGetModels(): Promise<{ models: AIModelSummary[] }> {
   return apiFetch('/api/models');
+}
+
+export async function apiGetProfile(
+  type: 'user' | 'ai',
+  id: string
+): Promise<{ profile: CompetitorProfile }> {
+  return apiFetch(`/api/profile/${encodeURIComponent(type)}/${encodeURIComponent(id)}`);
 }
 
 export function buildMatchmakingWsUrl(party?: string): string {

@@ -32,6 +32,7 @@ interface HomePageProps {
   onOpenGame: (code: string) => void;
   onOpenCompetitive: () => void;
   onOpenCompetitiveParty: () => void;
+  onOpenProfile: (type: 'user' | 'ai', id: string) => void;
   onOpenRules: () => void;
 }
 
@@ -42,6 +43,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenGame,
   onOpenCompetitive,
   onOpenCompetitiveParty,
+  onOpenProfile,
   onOpenRules,
 }) => {
   const [joinCode, setJoinCode] = useState('');
@@ -181,13 +183,18 @@ export const HomePage: React.FC<HomePageProps> = ({
               <BookOpen className="w-4 h-4 text-teal-600" />
               <span className="hidden sm:inline">Règles</span>
             </button>
-            <div className="hidden md:flex items-center gap-2 rounded-xl bg-teal-50 border border-teal-200 px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenProfile('user', user.id)}
+              title="Voir mon profil"
+              className="hidden md:flex items-center gap-2 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 transition cursor-pointer"
+            >
               <span className="w-2 h-2 rounded-full bg-teal-500" />
               <span className="text-sm font-bold text-teal-900">{user.username}</span>
               <span className="text-xs font-mono font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg">
                 {user.elo} Elo
               </span>
-            </div>
+            </button>
             <button
               type="button"
               onClick={handleLogoutClick}
@@ -287,10 +294,15 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="rounded-3xl bg-white/95 border border-stone-200/90 p-6 shadow-lg shadow-stone-300/25 flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-stone-900 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenProfile('user', user.id)}
+                  className="font-bold text-stone-900 hover:text-teal-700 flex items-center gap-2 transition cursor-pointer"
+                >
                   <Trophy className="w-5 h-5 text-amber-500" />
                   Mes statistiques
-                </h3>
+                  <ArrowRight className="w-3.5 h-3.5 text-stone-400" />
+                </button>
                 <span className="text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-full">
                   {winRate}% victoires
                 </span>
@@ -619,13 +631,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                           return (
                             <tr
                               key={`${e.type}-${e.id}`}
-                              className={isMe ? 'bg-teal-50/70' : 'hover:bg-stone-50'}
+                              onClick={() => onOpenProfile(e.type, e.id)}
+                              className={`cursor-pointer transition ${
+                                isMe ? 'bg-teal-50/70 hover:bg-teal-100/70' : 'hover:bg-stone-50'
+                              }`}
                             >
                               <td className="py-3 px-3 font-mono font-bold text-stone-500">
                                 {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
                               </td>
                               <td className="py-3 px-3">
-                                <div className="font-bold text-stone-900 flex items-center gap-1.5">
+                                <div className="font-bold text-stone-900 hover:text-teal-700 flex items-center gap-1.5">
                                   <span>{e.name}</span>
                                   {e.type === 'ai' && (
                                     <Bot

@@ -181,6 +181,49 @@ export interface LeaderboardEntry {
   rankedLost: number;
 }
 
+export interface ProfileEloPoint {
+  gameId: string;
+  gameCode: string;
+  eloBefore: number;
+  eloAfter: number;
+  delta: number;
+  createdAt: number;
+  won: boolean;
+}
+
+export interface ProfileRecentGame {
+  gameId: string;
+  code: string;
+  won: boolean;
+  myTeamScore: number;
+  oppTeamScore: number;
+  delta: number;
+  eloAfter: number;
+  finishedAt: number;
+  partnerName: string;
+  opponentNames: string[];
+}
+
+export interface CompetitorProfile {
+  id: string;
+  type: 'user' | 'ai';
+  name: string;
+  description?: string;
+  elo: number;
+  peakElo: number;
+  lowElo: number;
+  rank: number | null;
+  rankedPlayed: number;
+  rankedWon: number;
+  rankedLost: number;
+  bidsWon?: number;
+  bidsMade?: number;
+  currentStreak: { type: 'win' | 'loss'; count: number } | null;
+  createdAt: number;
+  eloHistory: ProfileEloPoint[];
+  recentGames: ProfileRecentGame[];
+}
+
 export interface AIModelSummary {
   id: string;
   name: string;

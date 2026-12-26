@@ -1,9 +1,12 @@
 import type {
   AIModelSummary,
+  CompetitorProfile,
   GameListItem,
   GameMode,
   GameStatus,
   LeaderboardEntry,
+  ProfileEloPoint,
+  ProfileRecentGame,
   SeatIndex,
   TeamIndex,
 } from '../shared/types';
@@ -276,6 +279,227 @@ export default {
         }
         models.sort((a, b) => b.elo - a.elo || a.name.localeCompare(b.name));
         return json({ models });
+      }
+
+      // ===== COMPETITOR PROFILE (USER OR AI) =====
+      const profileMatch = pathname.match(/^\/api\/profile\/(user|ai)\/([^/]+)$/);
+      if (profileMatch && request.method === 'GET') {
+        const entityType = profileMatch[1] as 'user' | 'ai';
+        const entityId = decodeURIComponent(profileMatch[2]);
+        await syncAIModelsToD1(env);
+
+        let name = '';
+        let description: string | undefined;
+        let elo = 1200;
+        let rankedPlayed = 0;
+        let rankedWon = 0;
+        let rankedLost = 0;
+        let bidsWon: number | undefined;
+        let bidsMade: number | undefined;
+        let createdAt = Date.now();
+
+        if (entityType === 'user') {
+          const row = (await env.DB.prepare(
+            `SELECT id, username, elo, ranked_played, ranked_won, ranked_lost, bids_won, bids_made, created_at
+             FROM users WHERE id = ?`
+          )
+            .bind(entityId)
+            .first()) as Record<string, unknown> | null;
+          if (!row) return json({ error: 'Joueur introuvable.' }, 404);
+          name = String(row.username);
+          elo = Number(row.elo ?? 1200);
+          rankedPlayed = Number(row.ranked_played ?? 0);
+          rankedWon = Number(row.ranked_won ?? 0);
+          rankedLost = Number(row.ranked_lost ?? 0);
+          bidsWon = Number(row.bids_won ?? 0);
+          bidsMade = Number(row.bids_made ?? 0);
+          createdAt = Number(row.created_at ?? Date.now());
+        } else {
+          const registeredIds = new Set(AI_MODELS.map((m) => m.id));
+          if (!registeredIds.has(entityId)) {
+            return json({ error: 'IA introuvable.' }, 404);
+          }
+          const row = (await env.DB.prepare(
+            `SELECT id, name, description, elo, games_played, games_won, games_lost, created_at
+             FROM ai_models WHERE id = ?`
+          )
+            .bind(entityId)
+            .first()) as Record<string, unknown> | null;
+          if (!row) return json({ error: 'IA introuvable.' }, 404);
+          name = String(row.name);
+          description = String(row.description ?? '');
+          elo = Number(row.elo ?? 1200);
+          rankedPlayed = Number(row.games_played ?? 0);
+          rankedWon = Number(row.games_won ?? 0);
+          rankedLost = Number(row.games_lost ?? 0);
+          createdAt = Number(row.created_at ?? Date.now());
+        }
+
+        // Compute current leaderboard rank (only if >= 5 games)
+        let rank: number | null = null;
+        if (rankedPlayed >= 5) {
+          const [{ results: uRows }, { results: aRows }] = await Promise.all([
+            env.DB.prepare(
+              `SELECT id, username AS name, elo, ranked_won FROM users WHERE ranked_played >= 5`
+            ).all(),
+            env.DB.prepare(
+              `SELECT id, name, elo, games_won AS ranked_won FROM ai_models WHERE games_played >= 5`
+            ).all(),
+          ]);
+          const regAiIds = new Set(AI_MODELS.map((m) => m.id));
+          const allRanked: Array<{ key: string; elo: number; won: number; name: string }> = [];
+          for (const r of (uRows ?? []) as Array<Record<string, unknown>>) {
+            allRanked.push({
+              key: `user:${String(r.id)}`,
+              elo: Number(r.elo ?? 1200),
+              won: Number(r.ranked_won ?? 0),
+              name: String(r.name),
+            });
+          }
+          for (const r of (aRows ?? []) as Array<Record<string, unknown>>) {
+            const aid = String(r.id);
+            if (!regAiIds.has(aid)) continue;
+            allRanked.push({
+              key: `ai:${aid}`,
+              elo: Number(r.elo ?? 1200),
+              won: Number(r.ranked_won ?? 0),
+              name: String(r.name),
+            });
+          }
+          allRanked.sort((a, b) => b.elo - a.elo || b.won - a.won || a.name.localeCompare(b.name));
+          const idx = allRanked.findIndex((x) => x.key === `${entityType}:${entityId}`);
+          if (idx >= 0) rank = idx + 1;
+        }
+
+        // Fetch full Elo history for the last 365 days (plus all-time peak/low)
+        const oneYearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
+        const { results: histRows } = await env.DB.prepare(
+          `SELECT eh.game_id, eh.seat, eh.elo_before, eh.elo_after, eh.delta, eh.created_at,
+                  g.code AS game_code, g.winning_team, g.team0_score, g.team1_score, g.finished_at
+           FROM elo_history eh
+           JOIN games g ON g.id = eh.game_id
+           WHERE eh.entity_type = ? AND eh.entity_id = ?
+           ORDER BY eh.created_at ASC, eh.id ASC`
+        )
+          .bind(entityType, entityId)
+          .all();
+
+        let peakElo = elo;
+        let lowElo = elo;
+        const eloHistory: ProfileEloPoint[] = [];
+        const allRows = (histRows ?? []) as Array<Record<string, unknown>>;
+
+        for (const r of allRows) {
+          const eBefore = Number(r.elo_before ?? 1200);
+          const eAfter = Number(r.elo_after ?? 1200);
+          const seat = Number(r.seat ?? 0);
+          const team = seat % 2;
+          const winningTeam = Number(r.winning_team ?? -1);
+          const won = team === winningTeam;
+          const ts = Number(r.finished_at ?? r.created_at ?? Date.now());
+
+          peakElo = Math.max(peakElo, eBefore, eAfter);
+          lowElo = Math.min(lowElo, eBefore, eAfter);
+
+          if (ts >= oneYearAgo) {
+            eloHistory.push({
+              gameId: String(r.game_id),
+              gameCode: String(r.game_code ?? ''),
+              eloBefore: eBefore,
+              eloAfter: eAfter,
+              delta: Number(r.delta ?? 0),
+              createdAt: ts,
+              won,
+            });
+          }
+        }
+
+        // Compute current win/loss streak from most recent matches
+        let currentStreak: { type: 'win' | 'loss'; count: number } | null = null;
+        for (let i = allRows.length - 1; i >= 0; i--) {
+          const r = allRows[i];
+          const won = Number(r.seat ?? 0) % 2 === Number(r.winning_team ?? -1);
+          const kind: 'win' | 'loss' = won ? 'win' : 'loss';
+          if (!currentStreak) {
+            currentStreak = { type: kind, count: 1 };
+          } else if (currentStreak.type === kind) {
+            currentStreak.count += 1;
+          } else {
+            break;
+          }
+        }
+
+        // Fetch players for the last 15 games to build recentGames list
+        const recentRows = [...allRows].reverse().slice(0, 15);
+        const recentGames: ProfileRecentGame[] = [];
+        if (recentRows.length > 0) {
+          const gameIds = recentRows.map((r) => String(r.game_id));
+          const placeholders = gameIds.map(() => '?').join(',');
+          const { results: gpRows } = await env.DB.prepare(
+            `SELECT game_id, seat, username, team FROM game_players WHERE game_id IN (${placeholders}) ORDER BY seat ASC`
+          )
+            .bind(...gameIds)
+            .all();
+
+          const gpByGame = new Map<string, Array<{ seat: number; username: string; team: number }>>();
+          for (const p of (gpRows ?? []) as Array<Record<string, unknown>>) {
+            const gid = String(p.game_id);
+            const list = gpByGame.get(gid) ?? [];
+            list.push({
+              seat: Number(p.seat),
+              username: String(p.username),
+              team: Number(p.team),
+            });
+            gpByGame.set(gid, list);
+          }
+
+          for (const r of recentRows) {
+            const gid = String(r.game_id);
+            const seat = Number(r.seat ?? 0);
+            const myTeam = seat % 2;
+            const won = myTeam === Number(r.winning_team ?? -1);
+            const t0 = Number(r.team0_score ?? 0);
+            const t1 = Number(r.team1_score ?? 0);
+            const players = gpByGame.get(gid) ?? [];
+            const partner = players.find((p) => p.team === myTeam && p.seat !== seat);
+            const opponents = players.filter((p) => p.team !== myTeam);
+
+            recentGames.push({
+              gameId: gid,
+              code: String(r.game_code ?? ''),
+              won,
+              myTeamScore: myTeam === 0 ? t0 : t1,
+              oppTeamScore: myTeam === 0 ? t1 : t0,
+              delta: Number(r.delta ?? 0),
+              eloAfter: Number(r.elo_after ?? 1200),
+              finishedAt: Number(r.finished_at ?? r.created_at ?? Date.now()),
+              partnerName: partner?.username ?? 'Partenaire',
+              opponentNames: opponents.map((o) => o.username),
+            });
+          }
+        }
+
+        const profile: CompetitorProfile = {
+          id: entityId,
+          type: entityType,
+          name,
+          description,
+          elo,
+          peakElo,
+          lowElo,
+          rank,
+          rankedPlayed,
+          rankedWon,
+          rankedLost,
+          bidsWon,
+          bidsMade,
+          currentStreak,
+          createdAt,
+          eloHistory,
+          recentGames,
+        };
+
+        return json({ profile });
       }
 
       // ===== COMPETITIVE MATCHMAKING WS =====
