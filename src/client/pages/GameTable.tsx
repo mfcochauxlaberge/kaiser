@@ -1161,14 +1161,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                       {amIReadyForNextRound ? (
                         <>
                           <Check className="w-4 h-4" />
-                          {state.mode === 'competitive'
-                            ? 'Prêt ! En attente des autres joueurs…'
-                            : `Prêt ! En attente (${readyHumanCount}/${humanSeats.length})`}
+                          {`Prêt ! En attente (${readyHumanCount}/${humanSeats.length})`}
                         </>
                       ) : (
                         <>
                           Manche suivante
-                          {state.mode !== 'competitive' && humanSeats.length > 1 && (
+                          {humanSeats.length > 1 && (
                             <span className="text-xs font-semibold opacity-85">
                               ({readyHumanCount}/{humanSeats.length} prêts)
                             </span>
@@ -1248,7 +1246,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {state.eloChanges && state.eloChanges.length > 0 && (
                   <div className="mt-4 rounded-2xl bg-stone-50 border border-stone-200 p-3 text-left">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-2">
-                      Identités révélées &amp; Ajustement Elo
+                      Ajustement Elo
                     </div>
                     <div className="space-y-1.5 text-xs">
                       {state.eloChanges.map((c) => (

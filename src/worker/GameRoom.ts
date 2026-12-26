@@ -1054,53 +1054,6 @@ export class GameRoom extends DurableObject<Env> {
       legalCardIds = getLegalCardIds(myHand, room.currentTrick);
     }
 
-    // In matchmaking competitive mode while the match is in progress, anonymize all other players
-    // (human & AI alike), EXCEPT a premade duo partner who joined the queue with you.
-    // Custom lobby games (anonymizePlayers === false) always show real player & AI names.
-    const anonymize = Boolean(room.anonymizePlayers) && room.status !== 'finished';
-    const isVisibleToViewer = (seatIdx: SeatIndex): boolean => {
-      if (!anonymize) return true;
-      if (mySeat === null) return false;
-      if (seatIdx === mySeat) return true;
-      const myTeam = seatToTeam(mySeat);
-      return seatToTeam(seatIdx) === myTeam && Boolean(room.premadeTeams?.[myTeam]);
-    };
-
-    const displayNameForSeat = (seatIdx: SeatIndex): string => {
-      const s = room.seats[seatIdx];
-      if (isVisibleToViewer(seatIdx)) return s.username ?? `Joueur ${seatIdx + 1}`;
-      return `Joueur ${seatIdx + 1}`;
-    };
-
-    const publicSeats = room.seats.map((s) => {
-      if (isVisibleToViewer(s.seat)) {
-        return s;
-      }
-      return {
-        ...s,
-        userId: null,
-        username: `Joueur ${s.seat + 1}`,
-        isBot: false,
-        botLevel: null,
-        modelId: null,
-        elo: null,
-      };
-    }) as [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
-
-    const publicTricksHistory = (room.tricksHistory ?? []).map((t) =>
-      anonymize ? { ...t, winnerName: displayNameForSeat(t.winnerSeat) } : t
-    );
-
-    let publicLastAction = room.lastActionText;
-    if (anonymize && publicLastAction) {
-      for (const s of room.seats) {
-        if (isVisibleToViewer(s.seat)) continue;
-        if (s.username) {
-          publicLastAction = publicLastAction.split(s.username).join(`Joueur ${s.seat + 1}`);
-        }
-      }
-    }
-
     return {
       gameId: room.gameId,
       code: room.code,
@@ -1108,7 +1061,7 @@ export class GameRoom extends DurableObject<Env> {
       status: room.status,
       hostUserId: room.hostUserId,
       targetScore: TARGET_SCORE,
-      seats: publicSeats,
+      seats: room.seats,
       spectators: this.getSpectators(),
       roundNumber: room.roundNumber,
       phase: room.phase,
@@ -1122,7 +1075,7 @@ export class GameRoom extends DurableObject<Env> {
       noTrump: room.noTrump,
       currentTrick: room.currentTrick,
       lastTrick: room.lastTrick,
-      tricksHistory: publicTricksHistory,
+      tricksHistory: room.tricksHistory ?? [],
       leadSuit: room.currentTrick.length > 0 ? room.currentTrick[0].card.suit : null,
       trickNumber: room.trickNumber,
       tricksWon: room.tricksWon,
@@ -1133,9 +1086,7 @@ export class GameRoom extends DurableObject<Env> {
       winningTeam: room.winningTeam,
       forfeitTeam: room.forfeitTeam ?? null,
       eloChanges: room.eloChanges ?? [],
-      readyForNextRoundSeats: anonymize
-        ? (room.readyForNextRoundSeats ?? []).filter((s) => s === mySeat)
-        : (room.readyForNextRoundSeats ?? []),
+      readyForNextRoundSeats: room.readyForNextRoundSeats ?? [],
       mySeat,
       isSpectator,
       myHand,
@@ -1146,7 +1097,7 @@ export class GameRoom extends DurableObject<Env> {
         room.hands[2].length,
         room.hands[3].length,
       ],
-      lastActionText: publicLastAction,
+      lastActionText: room.lastActionText,
     };
   }
 

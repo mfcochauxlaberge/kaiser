@@ -385,14 +385,13 @@ export default {
             const gid = String(g.id);
             const gMode = String(g.mode ?? 'competitive') as GameMode;
             const gStatus = String(g.status) as GameStatus;
-            const hideCompetitivePlayers = gMode === 'competitive' && gStatus === 'playing';
             const rawPlayers = playersByGame.get(gid) ?? [];
             games.push({
               id: gid,
               code: String(g.code),
               mode: gMode,
               status: gStatus,
-              hostUsername: hideCompetitivePlayers ? 'Anonyme' : String(g.host_username),
+              hostUsername: String(g.host_username),
               team0Score: Number(g.team0_score ?? 0),
               team1Score: Number(g.team1_score ?? 0),
               roundsPlayed: Number(g.rounds_played ?? 0),
@@ -403,15 +402,7 @@ export default {
               createdAt: Number(g.created_at),
               startedAt: g.started_at ? Number(g.started_at) : null,
               finishedAt: g.finished_at ? Number(g.finished_at) : null,
-              players: hideCompetitivePlayers
-                ? rawPlayers.map((p) => ({
-                    seat: p.seat,
-                    username: `Joueur ${p.seat + 1}`,
-                    isBot: false,
-                    botLevel: null,
-                    team: p.team,
-                  }))
-                : rawPlayers,
+              players: rawPlayers,
             });
           }
         }
