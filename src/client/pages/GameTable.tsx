@@ -481,26 +481,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                       </span>
                     </td>
                     <td className="py-2 px-2 text-right font-mono">
-                      <span
-                        className={
-                          r.team0RoundPts >= 0 ? 'text-teal-700 font-bold' : 'text-rose-600 font-bold'
-                        }
-                      >
-                        {r.team0RoundPts >= 0 ? `+${r.team0RoundPts}` : r.team0RoundPts}
+                      <span className="text-teal-700 font-bold">{r.team0Total}</span>
+                      <span className="text-stone-400 ml-1">
+                        ({r.team0RoundPts >= 0 ? `+${r.team0RoundPts}` : r.team0RoundPts})
                       </span>
-                      <span className="text-stone-400 ml-1">({r.team0Total})</span>
                     </td>
                     <td className="py-2 px-2 text-right font-mono">
-                      <span
-                        className={
-                          r.team1RoundPts >= 0
-                            ? 'text-indigo-700 font-bold'
-                            : 'text-rose-600 font-bold'
-                        }
-                      >
-                        {r.team1RoundPts >= 0 ? `+${r.team1RoundPts}` : r.team1RoundPts}
+                      <span className="text-indigo-700 font-bold">{r.team1Total}</span>
+                      <span className="text-stone-400 ml-1">
+                        ({r.team1RoundPts >= 0 ? `+${r.team1RoundPts}` : r.team1RoundPts})
                       </span>
-                      <span className="text-stone-400 ml-1">({r.team1Total})</span>
                     </td>
                   </tr>
                 ))}
