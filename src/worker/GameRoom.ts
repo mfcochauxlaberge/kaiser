@@ -93,6 +93,7 @@ interface InternalRoomState {
   eloChanges: EloChangeInfo[];
   readyForNextRoundSeats: SeatIndex[];
   lastActionText: string | null;
+  claimedBySeat: SeatIndex | null;
   claimedPile: ClaimedPileCard[];
   pendingAlarmKind: 'bot_turn' | 'human_timeout' | 'trick_end' | 'claim_end' | 'round_end' | null;
   pendingAlarmAt: number | null;
@@ -135,6 +136,7 @@ export class GameRoom extends DurableObject<Env> {
       if (stored.forfeitTeam === undefined) stored.forfeitTeam = null;
       if (!Array.isArray(stored.eloChanges)) stored.eloChanges = [];
       if (!Array.isArray(stored.readyForNextRoundSeats)) stored.readyForNextRoundSeats = [];
+      if (stored.claimedBySeat === undefined) stored.claimedBySeat = null;
       if (!Array.isArray(stored.claimedPile)) stored.claimedPile = [];
       for (const s of stored.seats) {
         if (s.modelId === undefined) s.modelId = null;
@@ -209,6 +211,7 @@ export class GameRoom extends DurableObject<Env> {
         eloChanges: [],
         readyForNextRoundSeats: [],
         lastActionText: `${body.hostUsername} a créé la partie.`,
+        claimedBySeat: null,
         claimedPile: [],
         pendingAlarmKind: null,
         pendingAlarmAt: null,
@@ -288,6 +291,7 @@ export class GameRoom extends DurableObject<Env> {
         eloChanges: [],
         readyForNextRoundSeats: [],
         lastActionText: 'Partie compétitive trouvée — bonne chance !',
+        claimedBySeat: null,
         claimedPile: [],
         pendingAlarmKind: null,
         pendingAlarmAt: null,
@@ -663,6 +667,15 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
 
+    if (msg.type === 'claim_all') {
+      if (!this.canSeatClaimAll(mySeat)) {
+        this.sendError(ws, 'Impossible de tout manger pour le moment.');
+        return;
+      }
+      await this.applyClaimAll(mySeat);
+      return;
+    }
+
     if (room.turnSeat !== mySeat) {
       this.sendError(ws, 'Ce n’est pas votre tour.');
       return;
@@ -687,15 +700,6 @@ export class GameRoom extends DurableObject<Env> {
         return;
       }
       await this.applyBid(mySeat, msg.pass, msg.amount, false, false);
-      return;
-    }
-
-    if (msg.type === 'claim_all') {
-      if (!this.canSeatClaimAll(mySeat)) {
-        this.sendError(ws, 'Impossible de tout manger pour le moment.');
-        return;
-      }
-      await this.applyClaimAll(mySeat);
       return;
     }
 
@@ -750,6 +754,7 @@ export class GameRoom extends DurableObject<Env> {
     room.noTrump = false;
     room.currentTrick = [];
     room.lastTrick = null;
+    room.claimedBySeat = null;
     room.claimedPile = [];
     room.playedCards = [];
     room.trickNumber = 1;
@@ -903,15 +908,32 @@ export class GameRoom extends DurableObject<Env> {
   private canSeatClaimAll(seat: SeatIndex): boolean {
     const room = this.room;
     if (!room || room.status !== 'playing' || room.phase !== 'playing') return false;
-    if (room.turnSeat !== seat || !room.trumpSuit) return false;
+    if (!room.trumpSuit) return false;
     const myHand = room.hands[seat];
     if (myHand.length < 2) return false;
     if (!myHand.every((c) => c.suit === room.trumpSuit)) return false;
-    if (room.currentTrick.some((tc) => tc.card.suit === room.trumpSuit)) return false;
+
+    // No other player may have any trump left in hand
     for (let s = 0; s < 4; s++) {
       if (s === seat) continue;
       if (room.hands[s].some((c) => c.suit === room.trumpSuit)) return false;
     }
+
+    // Check current trick:
+    // - If empty, seat is guaranteed to win all remaining tricks regardless of whose turn it is
+    // - If seat hasn't played yet in current trick, no trump may already be in the current trick
+    // - If seat already played in current trick, seat must currently be winning it with a trump
+    if (room.currentTrick.length > 0) {
+      const seatPlayedInTrick = room.currentTrick.some((tc) => tc.seat === seat);
+      if (seatPlayedInTrick) {
+        const winner = evaluateTrickWinner(room.currentTrick, room.trumpSuit);
+        const winningCard = room.currentTrick.find((tc) => tc.seat === winner)?.card;
+        if (winner !== seat || winningCard?.suit !== room.trumpSuit) return false;
+      } else {
+        if (room.currentTrick.some((tc) => tc.card.suit === room.trumpSuit)) return false;
+      }
+    }
+
     return true;
   }
 
@@ -919,16 +941,18 @@ export class GameRoom extends DurableObject<Env> {
     const room = this.room!;
     const claimTeam = seatToTeam(seat);
     const claimerName = room.seats[seat].username ?? `Siège ${seat + 1}`;
-    const remainingTricks = room.hands[seat].length;
+    const remainingTricks = Math.max(0, 8 - (room.tricksWon[0] + room.tricksWon[1]));
 
     room.tricksWon[claimTeam] += remainingTricks;
 
-    // Gather all remaining cards (current trick + all 4 hands) to scatter pell-mell in the center
+    // Gather all remaining cards grouped by each player's seat so each hand stays clustered together
     const allRemaining: Array<{ card: Card; seat: SeatIndex }> = [];
-    for (const tc of room.currentTrick) {
-      allRemaining.push({ card: tc.card, seat: tc.seat });
-    }
     for (let s = 0; s < 4; s++) {
+      for (const tc of room.currentTrick) {
+        if (tc.seat === s) {
+          allRemaining.push({ card: tc.card, seat: s as SeatIndex });
+        }
+      }
       for (const c of room.hands[s]) {
         allRemaining.push({ card: c, seat: s as SeatIndex });
       }
@@ -944,19 +968,16 @@ export class GameRoom extends DurableObject<Env> {
       }
     }
 
-    // Shuffle and assign semi-random scatter positions & rotations
-    const rand = new Uint32Array(allRemaining.length * 4);
+    // Subtle chaotic jitter per card (each hand will be clustered cleanly near its player's side)
+    const rand = new Uint32Array(allRemaining.length * 3);
     crypto.getRandomValues(rand);
-    for (let i = allRemaining.length - 1; i > 0; i--) {
-      const j = rand[i] % (i + 1);
-      [allRemaining[i], allRemaining[j]] = [allRemaining[j], allRemaining[i]];
-    }
 
+    room.claimedBySeat = seat;
     room.claimedPile = allRemaining.map((item, idx) => {
-      const base = idx * 4;
-      const offsetX = (rand[base + 1] % 131) - 65; // -65..+65 px
-      const offsetY = (rand[base + 2] % 81) - 40; // -40..+40 px
-      const rotation = (rand[base + 3] % 85) - 42; // -42..+42 deg
+      const base = idx * 3;
+      const offsetX = (rand[base] % 15) - 7; // -7..+7 px subtle jitter
+      const offsetY = (rand[base + 1] % 15) - 7; // -7..+7 px subtle jitter
+      const rotation = (rand[base + 2] % 29) - 14; // -14..+14 deg subtle tilt
       return {
         card: item.card,
         seat: item.seat,
@@ -975,7 +996,7 @@ export class GameRoom extends DurableObject<Env> {
     room.turnDeadline = null;
     room.lastActionText = `${claimerName} mange tout ! (+${remainingTricks} levées)`;
 
-    const pauseAt = Date.now() + 2000;
+    const pauseAt = Date.now() + 3000;
     room.pendingAlarmKind = 'claim_end';
     room.pendingAlarmAt = pauseAt;
     await this.ctx.storage.setAlarm(pauseAt);
@@ -986,6 +1007,7 @@ export class GameRoom extends DurableObject<Env> {
 
   private async finishClaimPause(): Promise<void> {
     const room = this.room!;
+    room.claimedBySeat = null;
     room.claimedPile = [];
     await this.finishRound();
   }
@@ -1217,6 +1239,7 @@ export class GameRoom extends DurableObject<Env> {
       myHand,
       legalCardIds,
       canClaimAll,
+      claimedBySeat: room.claimedBySeat ?? null,
       claimedPile: room.claimedPile ?? [],
       handCounts: [
         room.hands[0].length,

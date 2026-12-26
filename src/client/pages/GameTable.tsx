@@ -956,33 +956,79 @@ export const GameTable: React.FC<GameTableProps> = ({
                     </div>
                   </div>
                 )}
-                {/* Pell-mell scattered pile when someone triggers "Tout manger" */}
+                {/* Clustered hands when someone triggers "Tout manger" — each player's hand stays grouped with subtle chaotic jitter */}
                 {state.phase === 'claim_end' && state.claimedPile.length > 0 && (
                   <div className="absolute inset-0 pointer-events-none z-20">
-                    {state.claimedPile.map((item, idx) => (
-                      <div
-                        key={`${item.card.id}-${idx}`}
-                        className="absolute left-1/2 top-1/2"
-                        style={{
-                          transform: `translate(calc(-50% + ${item.offsetX}px), calc(-50% + ${item.offsetY}px)) rotate(${item.rotation}deg)`,
-                          zIndex: idx + 1,
-                        }}
-                      >
-                        <div className="animate-card-in">
-                          <PlayingCard
-                            card={item.card}
-                            size="sm"
-                            isTrump={state.trumpSuit === item.card.suit}
-                          />
+                    {(
+                      [
+                        {
+                          seat: topSeat,
+                          posClass: '-mt-[64px] sm:-mt-[78px]',
+                          horizontal: true,
+                        },
+                        {
+                          seat: bottomSeat,
+                          posClass: 'mt-[64px] sm:mt-[78px]',
+                          horizontal: true,
+                        },
+                        {
+                          seat: leftSeat,
+                          posClass: '-ml-[76px] sm:-ml-[112px]',
+                          horizontal: false,
+                        },
+                        {
+                          seat: rightSeat,
+                          posClass: 'ml-[76px] sm:ml-[112px]',
+                          horizontal: false,
+                        },
+                      ] as const
+                    ).map(({ seat, posClass, horizontal }) => {
+                      const seatCards = state.claimedPile.filter((c) => c.seat === seat);
+                      if (seatCards.length === 0) return null;
+                      const isDominant = state.claimedBySeat === seat;
+                      const mid = (seatCards.length - 1) / 2;
+
+                      return (
+                        <div
+                          key={seat}
+                          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${posClass}`}
+                          style={{ zIndex: isDominant ? 30 : 20 }}
+                        >
+                          <div className="relative flex items-center justify-center">
+                            {seatCards.map((item, idx) => {
+                              const spread = idx - mid;
+                              const baseX = horizontal ? spread * 24 : spread * 14;
+                              const baseY = horizontal ? Math.abs(spread) * 2 : spread * 14;
+                              return (
+                                <div
+                                  key={`${item.card.id}-${idx}`}
+                                  className="absolute"
+                                  style={{
+                                    transform: `translate(${Math.round(baseX + item.offsetX)}px, ${Math.round(baseY + item.offsetY)}px) rotate(${item.rotation}deg)`,
+                                    zIndex: idx + 1,
+                                  }}
+                                >
+                                  <div className="animate-card-in">
+                                    <PlayingCard
+                                      card={item.card}
+                                      size="sm"
+                                      highlighted={isDominant}
+                                      isTrump={state.trumpSuit === item.card.suit}
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
 
-              {/* Mandatory "Tout manger" button when active player holds only trumps (>=2) and no one else has trumps */}
-              {isMyTurn && state.phase === 'playing' && state.canClaimAll && (
+              {/* "Tout manger" button — available even before it's your turn! Mandatory once it IS your turn. */}
+              {state.phase === 'playing' && state.canClaimAll && (
                 <div className="z-20 flex flex-col items-center gap-2 rounded-3xl bg-white/95 backdrop-blur-md border-2 border-amber-400 px-5 py-4 shadow-2xl text-center">
                   <div className="text-xs font-bold text-amber-900">
                     Vous avez tous les atouts restants !

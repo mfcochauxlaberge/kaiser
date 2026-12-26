@@ -148,6 +148,7 @@ export interface PublicGameState {
   myHand: Card[];
   legalCardIds: string[];
   canClaimAll: boolean;
+  claimedBySeat: SeatIndex | null;
   claimedPile: ClaimedPileCard[];
   handCounts: [number, number, number, number];
   lastActionText: string | null;
