@@ -771,8 +771,8 @@ export const GameTable: React.FC<GameTableProps> = ({
       <div className="flex-1 max-w-[1440px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
         {/* Friendly Tabletop Container — fixed-height Top & Bottom slots keep East/West & center cards 100% stationary! */}
         <div className="relative h-[580px] sm:h-[680px] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
-          {/* Top-left corner tracker for the two special portrait cards (+5 Rouge & -3 Brun) */}
-          <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-4 z-10 flex items-center gap-1.5 pointer-events-auto">
+          {/* Top-left corner tracker for the two special portrait cards (+5 Rouge & -3 Brun) + remaining trumps */}
+          <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-4 z-10 grid grid-cols-2 sm:flex sm:items-center gap-1.5 pointer-events-auto">
             <div
               title={
                 bonusPlayed
