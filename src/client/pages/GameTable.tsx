@@ -17,11 +17,9 @@ import {
   X,
 } from 'lucide-react';
 import {
-  BONUS_CARD_ID,
   type ClientMessage,
   type CompletedTrick,
   GAME_EMOJIS,
-  PENALTY_CARD_ID,
   type PublicGameState,
   type SeatIndex,
   SUIT_COLORS,
@@ -183,38 +181,18 @@ export const GameTable: React.FC<GameTableProps> = ({
   const latestRound =
     state.roundsHistory.length > 0 ? state.roundsHistory[state.roundsHistory.length - 1] : null;
 
-  // Group completed tricks by round (newest round first)
+  // Group completed tricks by finished round only (hide current in-progress round; newest round first)
   const tricksByRound = useMemo(() => {
+    const finishedRounds = new Set(state.roundsHistory.map((r) => r.roundNumber));
     const map = new Map<number, CompletedTrick[]>();
     for (const t of state.tricksHistory ?? []) {
+      if (!finishedRounds.has(t.roundNumber)) continue;
       const list = map.get(t.roundNumber) ?? [];
       list.push(t);
       map.set(t.roundNumber, list);
     }
     return Array.from(map.entries()).sort((a, b) => b[0] - a[0]);
-  }, [state.tricksHistory]);
-
-  const bonusPlayed =
-    state.capturedFiveHeartsTeam !== null ||
-    state.currentTrick.some((t) => t.card.id === BONUS_CARD_ID);
-  const penaltyPlayed =
-    state.capturedThreeSpadesTeam !== null ||
-    state.currentTrick.some((t) => t.card.id === PENALTY_CARD_ID);
-
-  const remainingTrumps = useMemo(() => {
-    if (!state.trumpSuit) return null;
-    const playedTrumpIds = new Set<string>();
-    for (const trick of state.tricksHistory ?? []) {
-      if (trick.roundNumber !== state.roundNumber) continue;
-      for (const tc of trick.cards) {
-        if (tc.card.suit === state.trumpSuit) playedTrumpIds.add(tc.card.id);
-      }
-    }
-    for (const tc of state.currentTrick) {
-      if (tc.card.suit === state.trumpSuit) playedTrumpIds.add(tc.card.id);
-    }
-    return Math.max(0, 8 - playedTrumpIds.size);
-  }, [state.trumpSuit, state.tricksHistory, state.roundNumber, state.currentTrick]);
+  }, [state.tricksHistory, state.roundsHistory]);
 
   const roundPointsByTeam: [number, number] = [
     state.tricksWon[0] +
@@ -541,7 +519,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     <div className="space-y-4">
       {tricksByRound.length === 0 ? (
         <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-6 text-center text-xs text-stone-400">
-          Aucune levée terminée pour le moment. Les 4 cartes jouées et le gagnant de chaque levée
+          Aucune manche terminée pour le moment. Les levées de chaque manche terminée
           s&apos;afficheront ici.
         </div>
       ) : (
@@ -864,74 +842,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                 })}
               </div>
             )}
-          {/* Top-left corner tracker for the two special portrait cards (+5 Rouge & -3 Brun) + remaining trumps */}
-          <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-4 z-10 grid grid-cols-2 sm:flex sm:items-center gap-1.5 pointer-events-auto">
-            <div
-              title={
-                bonusPlayed
-                  ? 'Maréchal Rouge (+5) — déjà joué cette manche'
-                  : 'Maréchal Rouge (+5) — encore en jeu'
-              }
-              style={{ background: '#fdf8ec', border: '1.5px solid #b91c1c' }}
-              className={`relative w-9 h-12 sm:w-11 sm:h-14 rounded-lg overflow-hidden shadow-sm transition-all duration-300 ${
-                bonusPlayed ? 'opacity-30 grayscale-[45%]' : 'opacity-100'
-              }`}
-            >
-              <img
-                src="/portraits/fr.png"
-                alt="Maréchal Rouge (+5)"
-                className="w-full h-full object-contain p-0.5 pointer-events-none"
-              />
-              <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded-full bg-[#b91c1c] text-white text-[8px] font-extrabold leading-tight">
-                +5
-              </span>
-            </div>
-
-            <div
-              title={
-                penaltyPlayed
-                  ? 'Chancelier Brun (-3) — déjà joué cette manche'
-                  : 'Chancelier Brun (-3) — encore en jeu'
-              }
-              style={{ background: '#fdf8ec', border: '1.5px solid #7c4a21' }}
-              className={`relative w-9 h-12 sm:w-11 sm:h-14 rounded-lg overflow-hidden shadow-sm transition-all duration-300 ${
-                penaltyPlayed ? 'opacity-30 grayscale-[45%]' : 'opacity-100'
-              }`}
-            >
-              <img
-                src="/portraits/de.png"
-                alt="Chancelier Brun (-3)"
-                className="w-full h-full object-contain p-0.5 pointer-events-none"
-              />
-              <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded-full bg-[#4a280e] text-amber-200 text-[8px] font-extrabold leading-tight">
-                -3
-              </span>
-            </div>
-
-            {state.trumpSuit && remainingTrumps !== null && (
-              <div
-                title={
-                  remainingTrumps === 0
-                    ? `Atout ${SUIT_NAMES_FR[state.trumpSuit]} — plus aucune carte restante`
-                    : `Atout ${SUIT_NAMES_FR[state.trumpSuit]} — ${remainingTrumps} carte${remainingTrumps > 1 ? 's' : ''} restante${remainingTrumps > 1 ? 's' : ''}`
-                }
-                style={{
-                  background: '#fdf8ec',
-                  border: `1.5px solid ${SUIT_COLORS[state.trumpSuit].main}`,
-                  color: SUIT_COLORS[state.trumpSuit].dark,
-                }}
-                className={`relative w-9 h-12 sm:w-11 sm:h-14 rounded-lg shadow-sm flex flex-col items-center justify-center gap-0.5 transition-all duration-300 ${
-                  remainingTrumps === 0 ? 'opacity-35 grayscale-[45%]' : 'opacity-100'
-                }`}
-              >
-                <SuitEmblem suit={state.trumpSuit} className="w-4 h-4 sm:w-5 sm:h-5" />
-                <span className="font-mono text-xs sm:text-sm font-black leading-none">
-                  {remainingTrumps}
-                </span>
-              </div>
-            )}
-          </div>
-
           {/* FIXED TOP SLOT (Action toast + Top player) */}
           <div className="h-[74px] sm:h-[82px] shrink-0 flex flex-col items-center justify-start gap-1.5 z-10">
             <div className="h-6 flex items-center justify-center max-w-[92%]">
