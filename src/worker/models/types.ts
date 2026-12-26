@@ -47,6 +47,7 @@ export interface ModelBidDecision {
 export interface AIModel {
   id: string;
   name: string;
+  authorModel: string; // Original LLM that authored this bot (not displayed in UI)
   description: string;
   chooseBid(ctx: ModelBidContext): ModelBidDecision;
   chooseCard(ctx: ModelCardContext): string;
