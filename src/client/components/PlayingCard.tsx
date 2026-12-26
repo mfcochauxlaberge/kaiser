@@ -10,10 +10,10 @@ import {
 import { SuitEmblem } from './SuitEmblem';
 
 const TRUMP_TINT_GRADIENT: Record<Suit, string> = {
-  FR: 'linear-gradient(145deg, #fff5f5 0%, #fee2e2 55%, #fecaca 100%)',
-  RU: 'linear-gradient(145deg, #f3fdf6 0%, #dcfce7 55%, #bbf7d0 100%)',
-  DE: 'linear-gradient(145deg, #fdf8f0 0%, #f3dfc6 55%, #e6c49c 100%)',
-  EN: 'linear-gradient(145deg, #f5f9ff 0%, #dbeafe 55%, #bfdbfe 100%)',
+  FR: 'linear-gradient(145deg, #fffbfa 0%, #fef2f2 55%, #fee2e2 100%)',
+  RU: 'linear-gradient(145deg, #fafefb 0%, #f0fdf4 55%, #dcfce7 100%)',
+  DE: 'linear-gradient(145deg, #fefcf9 0%, #faf1e4 55%, #f2dec5 100%)',
+  EN: 'linear-gradient(145deg, #fafcff 0%, #eff6ff 55%, #dbeafe 100%)',
 };
 
 interface PlayingCardProps {
@@ -48,7 +48,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
 }) => {
   const palette = SUIT_COLORS[card.suit];
   const cardBackground = isTrump ? TRUMP_TINT_GRADIENT[card.suit] : '#fdf8ec';
-  const cardBorder = isTrump ? `1.5px solid ${palette.main}88` : '1.5px solid #c7b89c';
+  const cardBorder = isTrump ? `1.5px solid ${palette.main}66` : '1.5px solid #c7b89c';
   const isLeader = card.rank === '0';
   const isBonus = card.id === BONUS_CARD_ID; // Maréchal (+5)
   const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier (-3)
