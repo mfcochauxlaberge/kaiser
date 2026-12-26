@@ -393,31 +393,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <div className="rounded-2xl bg-indigo-50/70 border border-indigo-200/80 p-3.5">
               <div className="text-xs text-indigo-800 font-semibold flex items-center gap-1">
                 <Award className="w-3.5 h-3.5" />
-                {profile.type === 'user' ? 'Contrats réussis' : 'Calibre'}
+                Mise moyenne
               </div>
-              {profile.type === 'user' ? (
-                <>
-                  <div className="text-2xl font-extrabold text-indigo-900 mt-0.5">
-                    {bidSuccessRate !== null ? `${bidSuccessRate}%` : '—'}
-                  </div>
-                  <div className="text-[11px] text-indigo-700/80 mt-0.5">
-                    {profile.bidsMade ?? 0} / {profile.bidsWon ?? 0} mises
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="text-2xl font-extrabold text-indigo-900 mt-0.5">
-                    {profile.elo >= 1250
-                      ? 'Très fort'
-                      : profile.elo >= 1200
-                        ? 'Bon'
-                        : profile.elo >= 1150
-                          ? 'Moyen'
-                          : 'Débutant'}
-                  </div>
-                  <div className="text-[11px] text-indigo-700/80 mt-0.5">Basé sur l&apos;Elo</div>
-                </>
-              )}
+              <div className="font-mono text-2xl font-extrabold text-indigo-900 mt-0.5">
+                {profile.avgBid !== null ? profile.avgBid.toFixed(1) : '—'}
+              </div>
+              <div className="text-[11px] text-indigo-700/80 mt-0.5">
+                {bidSuccessRate !== null
+                  ? `${bidSuccessRate}% réussies (${profile.bidsMade ?? 0}/${profile.bidsWon ?? 0})`
+                  : 'Aucune mise'}
+              </div>
             </div>
           </div>
         </div>

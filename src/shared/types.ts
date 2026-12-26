@@ -218,6 +218,7 @@ export interface CompetitorProfile {
   rankedLost: number;
   bidsWon?: number;
   bidsMade?: number;
+  avgBid: number | null;
   currentStreak: { type: 'win' | 'loss'; count: number } | null;
   createdAt: number;
   eloHistory: ProfileEloPoint[];

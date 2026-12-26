@@ -479,6 +479,28 @@ export default {
           }
         }
 
+        // Compute bidding stats (average bid, bids won, bids succeeded) from game_rounds for both humans & AIs
+        const bidRow = (await env.DB.prepare(
+          entityType === 'user'
+            ? `SELECT COUNT(*) AS bids_won, SUM(gr.bid_succeeded) AS bids_made, AVG(gr.bid_amount) AS avg_bid
+               FROM game_rounds gr
+               JOIN game_players gp ON gp.game_id = gr.game_id AND gp.seat = gr.bidder_seat
+               WHERE gp.user_id = ?`
+            : `SELECT COUNT(*) AS bids_won, SUM(gr.bid_succeeded) AS bids_made, AVG(gr.bid_amount) AS avg_bid
+               FROM game_rounds gr
+               JOIN game_players gp ON gp.game_id = gr.game_id AND gp.seat = gr.bidder_seat
+               WHERE gp.model_id = ?`
+        )
+          .bind(entityId)
+          .first()) as { bids_won?: number; bids_made?: number; avg_bid?: number | null } | null;
+
+        const roundBidsWon = Number(bidRow?.bids_won ?? 0);
+        const roundBidsMade = Number(bidRow?.bids_made ?? 0);
+        const avgBid =
+          roundBidsWon > 0 && bidRow?.avg_bid !== null && bidRow?.avg_bid !== undefined
+            ? Math.round(Number(bidRow.avg_bid) * 100) / 100
+            : null;
+
         const profile: CompetitorProfile = {
           id: entityId,
           type: entityType,
@@ -491,8 +513,9 @@ export default {
           rankedPlayed,
           rankedWon,
           rankedLost,
-          bidsWon,
-          bidsMade,
+          bidsWon: roundBidsWon > 0 ? roundBidsWon : bidsWon,
+          bidsMade: roundBidsWon > 0 ? roundBidsMade : bidsMade,
+          avgBid,
           currentStreak,
           createdAt,
           eloHistory,
