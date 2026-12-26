@@ -27,6 +27,7 @@ import {
   SUIT_COLORS,
   SUIT_NAMES_FR,
   TARGET_SCORE,
+  type TeamIndex,
 } from '../../shared/types';
 import { PlayingCard } from '../components/PlayingCard';
 import { SuitEmblem } from '../components/SuitEmblem';
@@ -92,6 +93,19 @@ export const GameTable: React.FC<GameTableProps> = ({
   const leftSeat = ((bottomSeat + 1) % 4) as SeatIndex;
   const topSeat = ((bottomSeat + 2) % 4) as SeatIndex;
   const rightSeat = ((bottomSeat + 3) % 4) as SeatIndex;
+
+  // Perspective-aware team labels: seated player's team is always teal & first ("Ton équipe")
+  const isSeatedPlayer = state.mySeat !== null;
+  const primaryTeam: TeamIndex = isSeatedPlayer ? ((state.mySeat! % 2) as TeamIndex) : 0;
+  const otherTeam: TeamIndex = (1 - primaryTeam) as TeamIndex;
+  const primaryTeamLabel = isSeatedPlayer ? 'Ton équipe' : 'Équipe A';
+  const otherTeamLabel = isSeatedPlayer ? "L'autre équipe" : 'Équipe B';
+  const primaryTeamShort = isSeatedPlayer ? 'Nous' : 'Éq. A';
+  const otherTeamShort = isSeatedPlayer ? 'Eux' : 'Éq. B';
+  const getTeamLabel = (team: TeamIndex) =>
+    team === primaryTeam ? primaryTeamLabel : otherTeamLabel;
+  const getTeamShort = (team: TeamIndex) =>
+    team === primaryTeam ? primaryTeamShort : otherTeamShort;
 
   const isMyTurn =
     state.mySeat !== null && state.turnSeat === state.mySeat && state.status === 'playing';
@@ -212,7 +226,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     const seat = state.seats[seatIdx];
     const isActive = state.turnSeat === seatIdx && state.status === 'playing';
     const isDealer = state.dealerSeat === seatIdx;
-    const isTeamA = seat.team === 0;
+    const isPrimaryTeam = seat.team === primaryTeam;
     const roundPts = roundPointsByTeam[seat.team];
     const seatBid = state.bids.find((b) => b.seat === seatIdx);
     const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
@@ -235,7 +249,7 @@ export const GameTable: React.FC<GameTableProps> = ({
       >
         <span
           className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-            isTeamA ? 'bg-teal-600' : 'bg-indigo-600'
+            isPrimaryTeam ? 'bg-teal-600' : 'bg-indigo-600'
           }`}
         />
         {seat.isBot && <Bot className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
@@ -244,9 +258,9 @@ export const GameTable: React.FC<GameTableProps> = ({
             {seat.username ?? `Siège ${seatIdx + 1}`}
           </span>
           <span
-            title={`Points de la ronde (Équipe ${isTeamA ? 'A' : 'B'})`}
+            title={`Points de la ronde (${getTeamLabel(seat.team)})`}
             className={`font-mono text-[11px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
-              isTeamA ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
+              isPrimaryTeam ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
             }`}
           >
             {roundPts} pts
@@ -299,7 +313,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     const seat = state.seats[seatIdx];
     const isActive = state.turnSeat === seatIdx && state.status === 'playing';
     const isDealer = state.dealerSeat === seatIdx;
-    const isTeamA = seat.team === 0;
+    const isPrimaryTeam = seat.team === primaryTeam;
     const roundPts = roundPointsByTeam[seat.team];
     const seatBid = state.bids.find((b) => b.seat === seatIdx);
     const isBidder = state.highestBid?.seat === seatIdx && state.phase !== 'bidding';
@@ -331,7 +345,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  isTeamA ? 'bg-teal-600' : 'bg-indigo-600'
+                  isPrimaryTeam ? 'bg-teal-600' : 'bg-indigo-600'
                 }`}
               />
               {seat.isBot && <Bot className="w-3 h-3 text-amber-600 shrink-0" />}
@@ -339,9 +353,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {seat.username ?? `Siège ${seatIdx + 1}`}
               </span>
               <span
-                title={`Points de la ronde (Équipe ${isTeamA ? 'A' : 'B'})`}
+                title={`Points de la ronde (${getTeamLabel(seat.team)})`}
                 className={`font-mono text-[10px] font-extrabold px-1.5 py-0.5 rounded-md shrink-0 ${
-                  isTeamA ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
+                  isPrimaryTeam ? 'bg-teal-50 text-teal-800' : 'bg-indigo-50 text-indigo-800'
                 }`}
               >
                 {roundPts}
@@ -404,17 +418,17 @@ export const GameTable: React.FC<GameTableProps> = ({
         </div>
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-xl bg-teal-50 border border-teal-200/80 p-2.5">
-            <div className="text-teal-800 font-bold">Éq. A (N/S)</div>
+            <div className="text-teal-800 font-bold">{primaryTeamLabel}</div>
             <div className="text-stone-900 font-extrabold text-base mt-0.5">
-              {state.tricksWon[0]} levée{state.tricksWon[0] > 1 ? 's' : ''}
+              {state.tricksWon[primaryTeam]} levée{state.tricksWon[primaryTeam] > 1 ? 's' : ''}
             </div>
             <div className="flex flex-wrap gap-1 mt-1">
-              {state.capturedFiveHeartsTeam === 0 && (
+              {state.capturedFiveHeartsTeam === primaryTeam && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#b91c1c] text-white px-1.5 py-0.5 rounded">
                   Maréchal +5
                 </span>
               )}
-              {state.capturedThreeSpadesTeam === 0 && (
+              {state.capturedThreeSpadesTeam === primaryTeam && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#4a280e] text-amber-200 px-1.5 py-0.5 rounded">
                   Chancelier -3
                 </span>
@@ -422,17 +436,17 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           </div>
           <div className="rounded-xl bg-indigo-50 border border-indigo-200/80 p-2.5">
-            <div className="text-indigo-800 font-bold">Éq. B (E/O)</div>
+            <div className="text-indigo-800 font-bold">{otherTeamLabel}</div>
             <div className="text-stone-900 font-extrabold text-base mt-0.5">
-              {state.tricksWon[1]} levée{state.tricksWon[1] > 1 ? 's' : ''}
+              {state.tricksWon[otherTeam]} levée{state.tricksWon[otherTeam] > 1 ? 's' : ''}
             </div>
             <div className="flex flex-wrap gap-1 mt-1">
-              {state.capturedFiveHeartsTeam === 1 && (
+              {state.capturedFiveHeartsTeam === otherTeam && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#b91c1c] text-white px-1.5 py-0.5 rounded">
                   Maréchal +5
                 </span>
               )}
-              {state.capturedThreeSpadesTeam === 1 && (
+              {state.capturedThreeSpadesTeam === otherTeam && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#4a280e] text-amber-200 px-1.5 py-0.5 rounded">
                   Chancelier -3
                 </span>
@@ -459,41 +473,47 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <tr className="border-b border-stone-200 text-stone-500 bg-stone-50">
                   <th className="py-2 px-2 text-left">#</th>
                   <th className="py-2 px-2 text-left">Contrat</th>
-                  <th className="py-2 px-2 text-right text-teal-700">Éq. A</th>
-                  <th className="py-2 px-2 text-right text-indigo-700">Éq. B</th>
+                  <th className="py-2 px-2 text-right text-teal-700">{primaryTeamLabel}</th>
+                  <th className="py-2 px-2 text-right text-indigo-700">{otherTeamLabel}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {state.roundsHistory.map((r) => (
-                  <tr key={r.roundNumber} className="hover:bg-stone-50">
-                    <td className="py-2 px-2 font-mono text-stone-400">{r.roundNumber}</td>
-                    <td className="py-2 px-2">
-                      <span
-                        className={`inline-flex items-center gap-1 font-bold ${
-                          r.bidSucceeded ? 'text-teal-700' : 'text-rose-600'
-                        }`}
-                      >
-                        {r.bidAmount}
-                        {r.trumpSuit && <SuitEmblem suit={r.trumpSuit} className="w-3.5 h-3.5" />}
-                      </span>
-                      <span className="text-[10px] text-stone-400 ml-1">
-                        ({r.bidderTeam === 0 ? 'A' : 'B'})
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-right font-mono">
-                      <span className="text-teal-700 font-bold">{r.team0Total}</span>
-                      <span className="text-stone-400 ml-1">
-                        ({r.team0RoundPts >= 0 ? `+${r.team0RoundPts}` : r.team0RoundPts})
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-right font-mono">
-                      <span className="text-indigo-700 font-bold">{r.team1Total}</span>
-                      <span className="text-stone-400 ml-1">
-                        ({r.team1RoundPts >= 0 ? `+${r.team1RoundPts}` : r.team1RoundPts})
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {state.roundsHistory.map((r) => {
+                  const primaryTotal = primaryTeam === 0 ? r.team0Total : r.team1Total;
+                  const primaryRoundPts = primaryTeam === 0 ? r.team0RoundPts : r.team1RoundPts;
+                  const otherTotal = otherTeam === 0 ? r.team0Total : r.team1Total;
+                  const otherRoundPts = otherTeam === 0 ? r.team0RoundPts : r.team1RoundPts;
+                  return (
+                    <tr key={r.roundNumber} className="hover:bg-stone-50">
+                      <td className="py-2 px-2 font-mono text-stone-400">{r.roundNumber}</td>
+                      <td className="py-2 px-2">
+                        <span
+                          className={`inline-flex items-center gap-1 font-bold ${
+                            r.bidSucceeded ? 'text-teal-700' : 'text-rose-600'
+                          }`}
+                        >
+                          {r.bidAmount}
+                          {r.trumpSuit && <SuitEmblem suit={r.trumpSuit} className="w-3.5 h-3.5" />}
+                        </span>
+                        <span className="text-[10px] text-stone-400 ml-1">
+                          ({getTeamShort(r.bidderTeam)})
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        <span className="text-teal-700 font-bold">{primaryTotal}</span>
+                        <span className="text-stone-400 ml-1">
+                          ({primaryRoundPts >= 0 ? `+${primaryRoundPts}` : primaryRoundPts})
+                        </span>
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        <span className="text-indigo-700 font-bold">{otherTotal}</span>
+                        <span className="text-stone-400 ml-1">
+                          ({otherRoundPts >= 0 ? `+${otherRoundPts}` : otherRoundPts})
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -523,12 +543,22 @@ export const GameTable: React.FC<GameTableProps> = ({
       ) : (
         tricksByRound.map(([roundNum, tricks]) => {
           const roundSummary = state.roundsHistory.find((r) => r.roundNumber === roundNum);
+          const primaryRoundPts = roundSummary
+            ? primaryTeam === 0
+              ? roundSummary.team0RoundPts
+              : roundSummary.team1RoundPts
+            : 0;
+          const otherRoundPts = roundSummary
+            ? otherTeam === 0
+              ? roundSummary.team0RoundPts
+              : roundSummary.team1RoundPts
+            : 0;
           const roundWinnerLabel = roundSummary
-            ? roundSummary.team0RoundPts > roundSummary.team1RoundPts
-              ? `Équipe A (+${roundSummary.team0RoundPts} pts)`
-              : roundSummary.team1RoundPts > roundSummary.team0RoundPts
-                ? `Équipe B (+${roundSummary.team1RoundPts} pts)`
-                : `Égalité (${roundSummary.team0RoundPts} pts)`
+            ? primaryRoundPts > otherRoundPts
+              ? `${primaryTeamLabel} (${primaryRoundPts >= 0 ? `+${primaryRoundPts}` : primaryRoundPts} pts)`
+              : otherRoundPts > primaryRoundPts
+                ? `${otherTeamLabel} (${otherRoundPts >= 0 ? `+${otherRoundPts}` : otherRoundPts} pts)`
+                : `Égalité (${primaryRoundPts} pts)`
             : null;
 
           return (
@@ -573,13 +603,13 @@ export const GameTable: React.FC<GameTableProps> = ({
                       <span className="font-bold text-stone-500">Levée #{trick.trickNumber}</span>
                       <span
                         className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full ${
-                          trick.winnerTeam === 0
+                          trick.winnerTeam === primaryTeam
                             ? 'bg-teal-50 text-teal-800'
                             : 'bg-indigo-50 text-indigo-800'
                         }`}
                       >
                         <Trophy className="w-3 h-3 text-amber-500" />
-                        {trick.winnerName} (Éq. {trick.winnerTeam === 0 ? 'A' : 'B'})
+                        {trick.winnerName} ({getTeamLabel(trick.winnerTeam)})
                       </span>
                     </div>
 
@@ -699,17 +729,27 @@ export const GameTable: React.FC<GameTableProps> = ({
             <div className="flex items-center gap-2 rounded-xl bg-stone-50 border border-stone-200 px-2.5 sm:px-3 py-1.5">
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-teal-600" />
-                <span className="text-[11px] text-stone-500 font-semibold">A</span>
+                <span className="hidden sm:inline text-[11px] text-stone-500 font-semibold">
+                  {primaryTeamLabel}
+                </span>
+                <span className="sm:hidden text-[10px] text-stone-500 font-semibold">
+                  {primaryTeamShort}
+                </span>
                 <span className="font-mono text-sm sm:text-base font-extrabold text-teal-700">
-                  {state.scores[0]}
+                  {state.scores[primaryTeam]}
                 </span>
               </div>
               <span className="text-stone-400 text-[11px]">/ {TARGET_SCORE} /</span>
               <div className="flex items-center gap-1">
                 <span className="font-mono text-sm sm:text-base font-extrabold text-indigo-700">
-                  {state.scores[1]}
+                  {state.scores[otherTeam]}
                 </span>
-                <span className="text-[11px] text-stone-500 font-semibold">B</span>
+                <span className="hidden sm:inline text-[11px] text-stone-500 font-semibold">
+                  {otherTeamLabel}
+                </span>
+                <span className="sm:hidden text-[10px] text-stone-500 font-semibold">
+                  {otherTeamShort}
+                </span>
                 <span className="w-2 h-2 rounded-full bg-indigo-600" />
               </div>
             </div>
@@ -1072,28 +1112,38 @@ export const GameTable: React.FC<GameTableProps> = ({
                   {latestRound.bidSucceeded ? 'Contrat réussi !' : 'Contrat chuté !'}
                 </h3>
                 <div className="mt-3.5 grid grid-cols-2 gap-3">
-                  <div className="rounded-2xl bg-teal-50 border border-teal-200 p-3">
-                    <div className="text-xs text-teal-800 font-bold">Équipe A (N/S)</div>
-                    <div className="text-xl font-extrabold text-stone-900 mt-0.5">
-                      {latestRound.team0RoundPts >= 0
-                        ? `+${latestRound.team0RoundPts}`
-                        : latestRound.team0RoundPts}
-                    </div>
-                    <div className="text-xs text-stone-500">
-                      Total : {latestRound.team0Total} / {TARGET_SCORE}
-                    </div>
-                  </div>
-                  <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3">
-                    <div className="text-xs text-indigo-800 font-bold">Équipe B (E/O)</div>
-                    <div className="text-xl font-extrabold text-stone-900 mt-0.5">
-                      {latestRound.team1RoundPts >= 0
-                        ? `+${latestRound.team1RoundPts}`
-                        : latestRound.team1RoundPts}
-                    </div>
-                    <div className="text-xs text-stone-500">
-                      Total : {latestRound.team1Total} / {TARGET_SCORE}
-                    </div>
-                  </div>
+                  {(() => {
+                    const primaryRoundPts =
+                      primaryTeam === 0 ? latestRound.team0RoundPts : latestRound.team1RoundPts;
+                    const primaryTotal =
+                      primaryTeam === 0 ? latestRound.team0Total : latestRound.team1Total;
+                    const otherRoundPts =
+                      otherTeam === 0 ? latestRound.team0RoundPts : latestRound.team1RoundPts;
+                    const otherTotal =
+                      otherTeam === 0 ? latestRound.team0Total : latestRound.team1Total;
+                    return (
+                      <>
+                        <div className="rounded-2xl bg-teal-50 border border-teal-200 p-3">
+                          <div className="text-xs text-teal-800 font-bold">{primaryTeamLabel}</div>
+                          <div className="text-xl font-extrabold text-stone-900 mt-0.5">
+                            {primaryRoundPts >= 0 ? `+${primaryRoundPts}` : primaryRoundPts}
+                          </div>
+                          <div className="text-xs text-stone-500">
+                            Total : {primaryTotal} / {TARGET_SCORE}
+                          </div>
+                        </div>
+                        <div className="rounded-2xl bg-indigo-50 border border-indigo-200 p-3">
+                          <div className="text-xs text-indigo-800 font-bold">{otherTeamLabel}</div>
+                          <div className="text-xl font-extrabold text-stone-900 mt-0.5">
+                            {otherRoundPts >= 0 ? `+${otherRoundPts}` : otherRoundPts}
+                          </div>
+                          <div className="text-xs text-stone-500">
+                            Total : {otherTotal} / {TARGET_SCORE}
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
                 <div className="mt-4 flex flex-col items-center gap-2.5">
                   <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-bold text-amber-900">
@@ -1141,7 +1191,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <Trophy className="w-7 h-7" />
                 </div>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
-                  Victoire de l&apos;Équipe {state.winningTeam === 0 ? 'A' : 'B'} !
+                  {isSeatedPlayer
+                    ? state.winningTeam === primaryTeam
+                      ? 'Victoire de ton équipe !'
+                      : "Victoire de l'autre équipe !"
+                    : `Victoire de l'Équipe ${state.winningTeam === 0 ? 'A' : 'B'} !`}
                 </h2>
                 {state.forfeitTeam !== null && (
                   <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
@@ -1158,32 +1212,36 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <div
                     className={`rounded-2xl p-3 border ${
-                      state.winningTeam === 0
+                      state.winningTeam === primaryTeam
                         ? 'bg-teal-50 border-teal-400'
                         : 'bg-stone-50 border-stone-200'
                     }`}
                   >
                     <div className="text-xs text-teal-800 font-bold flex items-center justify-center gap-1">
-                      {state.winningTeam === 0 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
-                      Équipe A
+                      {state.winningTeam === primaryTeam && (
+                        <Crown className="w-3.5 h-3.5 text-amber-500" />
+                      )}
+                      {primaryTeamLabel}
                     </div>
                     <div className="text-3xl font-extrabold text-stone-900 mt-1">
-                      {state.scores[0]}
+                      {state.scores[primaryTeam]}
                     </div>
                   </div>
                   <div
                     className={`rounded-2xl p-3 border ${
-                      state.winningTeam === 1
+                      state.winningTeam === otherTeam
                         ? 'bg-indigo-50 border-indigo-400'
                         : 'bg-stone-50 border-stone-200'
                     }`}
                   >
                     <div className="text-xs text-indigo-800 font-bold flex items-center justify-center gap-1">
-                      {state.winningTeam === 1 && <Crown className="w-3.5 h-3.5 text-amber-500" />}
-                      Équipe B
+                      {state.winningTeam === otherTeam && (
+                        <Crown className="w-3.5 h-3.5 text-amber-500" />
+                      )}
+                      {otherTeamLabel}
                     </div>
                     <div className="text-3xl font-extrabold text-stone-900 mt-1">
-                      {state.scores[1]}
+                      {state.scores[otherTeam]}
                     </div>
                   </div>
                 </div>
