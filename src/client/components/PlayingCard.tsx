@@ -416,7 +416,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         fontFamily: numberFontFamily,
         ...style,
       }}
-      className={`relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
+      className={`block relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
     >
       {/* Inner vintage hairline frame */}
       <div
