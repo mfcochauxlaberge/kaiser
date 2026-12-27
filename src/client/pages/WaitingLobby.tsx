@@ -422,10 +422,10 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
             {/* Center cozy table emblem */}
             <div className="hidden md:flex md:col-start-2 md:row-start-2 flex-col items-center justify-center rounded-3xl friendly-table border-4 border-[#c9a982] p-6 min-h-[160px] text-center">
               <div className="flex items-center gap-2 mb-2">
-                <SuitEmblem suit="FR" className="w-5 h-5" />
-                <SuitEmblem suit="RU" className="w-5 h-5" />
-                <SuitEmblem suit="DE" className="w-5 h-5" />
-                <SuitEmblem suit="EN" className="w-5 h-5" />
+                <SuitEmblem suit="FR" appearance={state.appearance} className="w-5 h-5" />
+                <SuitEmblem suit="RU" appearance={state.appearance} className="w-5 h-5" />
+                <SuitEmblem suit="DE" appearance={state.appearance} className="w-5 h-5" />
+                <SuitEmblem suit="EN" appearance={state.appearance} className="w-5 h-5" />
               </div>
               <div className="font-display text-lg font-bold text-stone-900">Kaiser</div>
               <div className="text-xs font-semibold text-teal-800 mt-1">

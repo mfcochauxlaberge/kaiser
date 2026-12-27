@@ -475,7 +475,13 @@ export const GameTable: React.FC<GameTableProps> = ({
                           }`}
                         >
                           {r.bidAmount}
-                          {r.trumpSuit && <SuitEmblem suit={r.trumpSuit} className="w-3.5 h-3.5" />}
+                          {r.trumpSuit && (
+                            <SuitEmblem
+                              suit={r.trumpSuit}
+                              appearance={state.appearance}
+                              className="w-3.5 h-3.5"
+                            />
+                          )}
                         </span>
                         <span className="text-[10px] text-stone-400 ml-1">
                           ({getTeamShort(r.bidderTeam)})
@@ -556,7 +562,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <span className="ml-1 font-semibold text-stone-500 inline-flex items-center gap-1">
                       (Contrat {roundSummary.bidAmount}
                       {roundSummary.trumpSuit && (
-                        <SuitEmblem suit={roundSummary.trumpSuit} className="w-3 h-3" />
+                        <SuitEmblem
+                          suit={roundSummary.trumpSuit}
+                          appearance={state.appearance}
+                          className="w-3 h-3"
+                        />
                       )}
                       )
                     </span>
@@ -610,6 +620,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                               card={tc.card}
                               size="xs"
                               highlighted={isWinner}
+                              appearance={state.appearance}
                               isTrump={
                                 (roundSummary?.trumpSuit ??
                                   (roundNum === state.roundNumber ? state.trumpSuit : null)) ===
@@ -701,7 +712,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                   style={{ color: trumpColor }}
                   className="text-xs sm:text-sm font-extrabold flex items-center gap-1"
                 >
-                  <SuitEmblem suit={state.trumpSuit} className="w-4 h-4" />
+                  <SuitEmblem
+                    suit={state.trumpSuit}
+                    appearance={state.appearance}
+                    className="w-4 h-4"
+                  />
                   {SUIT_NAMES_FR[state.trumpSuit]}
                 </span>
               ) : state.phase === 'bidding' ? (
@@ -879,6 +894,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(topSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === topSeat}
+                        appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(topSeat)!.suit}
                       />
                     </div>
@@ -893,6 +909,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(bottomSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === bottomSeat}
+                        appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(bottomSeat)!.suit}
                       />
                     </div>
@@ -907,6 +924,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(leftSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === leftSeat}
+                        appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(leftSeat)!.suit}
                       />
                     </div>
@@ -921,6 +939,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                         card={getTrickCardForSeat(rightSeat)!}
                         size="sm"
                         highlighted={trickWinnerDuringPause === rightSeat}
+                        appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(rightSeat)!.suit}
                       />
                     </div>
@@ -983,6 +1002,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                                       card={item.card}
                                       size="sm"
                                       highlighted={isDominant}
+                                      appearance={state.appearance}
                                       isTrump={state.trumpSuit === item.card.suit}
                                     />
                                   </div>
@@ -1095,7 +1115,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                         <span className="inline-flex items-center gap-1.5">
                           À vous ! Fournissez
                           <span className="inline-flex items-center gap-1 bg-white/95 px-2 py-0.5 rounded-full" style={{ color: SUIT_COLORS[state.leadSuit].main }}>
-                            <SuitEmblem suit={state.leadSuit} className="w-3.5 h-3.5" />
+                            <SuitEmblem
+                              suit={state.leadSuit}
+                              appearance={state.appearance}
+                              className="w-3.5 h-3.5"
+                            />
                             {SUIT_NAMES_FR[state.leadSuit]}
                           </span>
                         </span>
@@ -1138,6 +1162,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                           size="fan"
                           playable={isLegal}
                           disabled={isForbidden}
+                          appearance={state.appearance}
                           isTrump={state.trumpSuit === card.suit}
                           onClick={
                             isLegal

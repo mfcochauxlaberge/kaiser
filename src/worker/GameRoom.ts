@@ -3,6 +3,7 @@ import {
   BONUS_CARD_ID,
   type BidEntry,
   type Card,
+  type CardAppearance,
   type ClaimedPileCard,
   type ClientMessage,
   COMPETITIVE_TURN_TIMEOUT_MS,
@@ -60,6 +61,7 @@ interface InternalRoomState {
   mode: GameMode;
   status: GameStatus;
   isPrivate: boolean;
+  appearance: CardAppearance;
   hostUserId: string;
   hostUsername: string;
   seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
@@ -142,6 +144,7 @@ export class GameRoom extends DurableObject<Env> {
       if (!Array.isArray(stored.tricksHistory)) stored.tricksHistory = [];
       if (!stored.mode) stored.mode = 'competitive';
       if (stored.isPrivate === undefined) stored.isPrivate = true;
+      if (!stored.appearance) stored.appearance = 'classic';
       if (stored.anonymizePlayers === undefined) {
         stored.anonymizePlayers = stored.mode === 'competitive';
       }
@@ -176,6 +179,7 @@ export class GameRoom extends DurableObject<Env> {
         hostUserId: string;
         hostUsername: string;
         hostElo?: number;
+        appearance?: CardAppearance;
         partner?: {
           userId: string;
           username: string;
@@ -221,6 +225,7 @@ export class GameRoom extends DurableObject<Env> {
         code: body.code,
         mode: 'competitive',
         isPrivate: true,
+        appearance: body.appearance === 'hockey' ? 'hockey' : 'classic',
         anonymizePlayers: false,
         status: 'waiting',
         hostUserId: body.hostUserId,
@@ -303,6 +308,7 @@ export class GameRoom extends DurableObject<Env> {
         code: body.code,
         mode: 'competitive',
         isPrivate: true,
+        appearance: 'classic',
         anonymizePlayers: true,
         premadeTeams: body.premadeTeams ?? [false, false],
         status: 'waiting',
@@ -1529,6 +1535,7 @@ export class GameRoom extends DurableObject<Env> {
       status: room.status,
       hostUserId: room.hostUserId,
       isPrivate: room.isPrivate ?? true,
+      appearance: room.appearance ?? 'classic',
       targetScore: TARGET_SCORE,
       seats: room.seats,
       spectators: this.getSpectators(),

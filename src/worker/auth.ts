@@ -92,6 +92,7 @@ export function mapUserRow(row: Record<string, unknown>): UserProfile {
     totalPoints: Number(row.total_points ?? 0),
     bidsWon: Number(row.bids_won ?? 0),
     bidsMade: Number(row.bids_made ?? 0),
+    appearance: row.appearance === 'hockey' ? 'hockey' : 'classic',
     createdAt: Number(row.created_at ?? 0),
   };
 }

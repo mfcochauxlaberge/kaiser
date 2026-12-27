@@ -15,6 +15,7 @@ export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
 export type GameStatus = 'waiting' | 'playing' | 'finished';
 export type GameMode = 'casual' | 'competitive';
+export type CardAppearance = 'classic' | 'hockey';
 
 export type RoundPhase =
   | 'bidding'
@@ -111,6 +112,7 @@ export interface PublicGameState {
   status: GameStatus;
   hostUserId: string;
   isPrivate: boolean;
+  appearance: CardAppearance;
   targetScore: number; // 40
   seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
   spectators: SpectatorInfo[];
@@ -170,6 +172,7 @@ export interface UserProfile {
   totalPoints: number;
   bidsWon: number;
   bidsMade: number;
+  appearance: CardAppearance;
   createdAt: number;
 }
 
@@ -371,6 +374,13 @@ export const LEADER_NAMES_FR: Record<Suit, string> = {
   EN: 'Roi',
 };
 
+export const HOCKEY_TEAM_NAMES_FR: Record<Suit, string> = {
+  FR: 'Canadiens',
+  RU: 'Sénateurs',
+  DE: 'Bruins',
+  EN: 'Maple Leafs',
+};
+
 export const SUIT_COLORS: Record<Suit, { main: string; dark: string; soft: string }> = {
   FR: { main: '#b91c1c', dark: '#7f1d1d', soft: '#fef2f2' },
   RU: { main: '#15803d', dark: '#14532d', soft: '#f0fdf4' },
@@ -385,7 +395,13 @@ export const SEAT_LABELS_FR: Record<SeatIndex, string> = {
   3: 'Est (Équipe B)',
 };
 
-export function formatCardLabelFr(card: Card): string {
+export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'classic'): string {
+  if (appearance === 'hockey') {
+    if (card.rank === '0') {
+      return `${HOCKEY_TEAM_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
+    }
+    return `${card.rank} ${HOCKEY_TEAM_NAMES_FR[card.suit]}`;
+  }
   if (card.rank === '0') {
     return `${LEADER_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
   }

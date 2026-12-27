@@ -1,17 +1,31 @@
 import React from 'react';
-import { type Suit, SUIT_COLORS } from '../../shared/types';
+import { type CardAppearance, type Suit, SUIT_COLORS } from '../../shared/types';
 
 interface SuitEmblemProps {
   suit: Suit;
+  appearance?: CardAppearance;
   className?: string;
   colorOverride?: string;
 }
 
 export const SuitEmblem: React.FC<SuitEmblemProps> = ({
   suit,
+  appearance = 'classic',
   className = 'w-4 h-4',
   colorOverride,
 }) => {
+  if (appearance === 'hockey') {
+    return (
+      <img
+        src={`/hockey/${suit.toLowerCase()}.png`}
+        alt=""
+        draggable={false}
+        aria-hidden="true"
+        className={`${className} object-contain pointer-events-none select-none`}
+      />
+    );
+  }
+
   const fill = colorOverride ?? SUIT_COLORS[suit].main;
 
   if (suit === 'FR') {

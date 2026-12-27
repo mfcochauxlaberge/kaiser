@@ -6,33 +6,49 @@ import { RulesModal } from './components/RulesModal';
 import { AuthPage } from './pages/AuthPage';
 import { GamePage } from './pages/GamePage';
 import { HomePage } from './pages/HomePage';
+import { PreferencesPage } from './pages/PreferencesPage';
 import { ProfilePage } from './pages/ProfilePage';
 
 function parseRoute(pathname: string): {
   gameCode: string | null;
   partyCode: string | null;
+  isPreferences: boolean;
   profileTarget: { type: 'user' | 'ai'; id: string } | null;
 } {
   const match = pathname.match(/^\/partie\/([A-Za-z0-9]+)\/?$/);
   if (match) {
-    return { gameCode: match[1].toUpperCase(), partyCode: null, profileTarget: null };
+    return {
+      gameCode: match[1].toUpperCase(),
+      partyCode: null,
+      isPreferences: false,
+      profileTarget: null,
+    };
   }
   const partyMatch = pathname.match(/^\/equipe\/([A-Za-z0-9]+)\/?$/);
   if (partyMatch) {
-    return { gameCode: null, partyCode: partyMatch[1].toUpperCase(), profileTarget: null };
+    return {
+      gameCode: null,
+      partyCode: partyMatch[1].toUpperCase(),
+      isPreferences: false,
+      profileTarget: null,
+    };
+  }
+  if (pathname === '/preferences' || pathname === '/preferences/') {
+    return { gameCode: null, partyCode: null, isPreferences: true, profileTarget: null };
   }
   const profileMatch = pathname.match(/^\/profil\/(user|ai)\/([^/]+)\/?$/);
   if (profileMatch) {
     return {
       gameCode: null,
       partyCode: null,
+      isPreferences: false,
       profileTarget: {
         type: profileMatch[1] as 'user' | 'ai',
         id: decodeURIComponent(profileMatch[2]),
       },
     };
   }
-  return { gameCode: null, partyCode: null, profileTarget: null };
+  return { gameCode: null, partyCode: null, isPreferences: false, profileTarget: null };
 }
 
 export const App: React.FC = () => {
@@ -43,6 +59,7 @@ export const App: React.FC = () => {
   const [initialPartyCode, setInitialPartyCode] = useState<string | null>(initialRoute.partyCode);
   const [recreatePartyOnReturn, setRecreatePartyOnReturn] = useState(false);
   const [kickedNotice, setKickedNotice] = useState<string | null>(null);
+  const [inPreferences, setInPreferences] = useState<boolean>(initialRoute.isPreferences);
   const [profileTarget, setProfileTarget] = useState<{ type: 'user' | 'ai'; id: string } | null>(
     initialRoute.profileTarget
   );
@@ -69,6 +86,7 @@ export const App: React.FC = () => {
       setGameCode(r.gameCode);
       setInitialPartyCode(r.partyCode);
       setRecreatePartyOnReturn(false);
+      setInPreferences(r.isPreferences);
       setProfileTarget(r.profileTarget);
     };
     window.addEventListener('popstate', onPopState);
@@ -79,6 +97,7 @@ export const App: React.FC = () => {
     const upper = code.toUpperCase();
     window.history.pushState({}, '', `/partie/${upper}`);
     setProfileTarget(null);
+    setInPreferences(false);
     setInitialPartyCode(null);
     setRecreatePartyOnReturn(false);
     setGameCode(upper);
@@ -87,15 +106,26 @@ export const App: React.FC = () => {
   const openProfile = useCallback((type: 'user' | 'ai', id: string) => {
     window.history.pushState({}, '', `/profil/${type}/${encodeURIComponent(id)}`);
     setGameCode(null);
+    setInPreferences(false);
     setInitialPartyCode(null);
     setRecreatePartyOnReturn(false);
     setProfileTarget({ type, id });
+  }, []);
+
+  const openPreferences = useCallback(() => {
+    window.history.pushState({}, '', '/preferences');
+    setGameCode(null);
+    setProfileTarget(null);
+    setInitialPartyCode(null);
+    setRecreatePartyOnReturn(false);
+    setInPreferences(true);
   }, []);
 
   const leaveToHome = useCallback(() => {
     window.history.pushState({}, '', '/');
     setGameCode(null);
     setProfileTarget(null);
+    setInPreferences(false);
     setInitialPartyCode(null);
     setRecreatePartyOnReturn(false);
     refreshUser();
@@ -106,6 +136,7 @@ export const App: React.FC = () => {
       window.history.pushState({}, '', '/');
       setGameCode(null);
       setProfileTarget(null);
+      setInPreferences(false);
       setKickedNotice(message);
       if (partyCode) {
         setInitialPartyCode(partyCode);
@@ -147,6 +178,12 @@ export const App: React.FC = () => {
           onKicked={handleKickedFromRoom}
           onOpenRules={() => setRulesOpen(true)}
         />
+      ) : inPreferences ? (
+        <PreferencesPage
+          user={user}
+          onUserUpdated={(updated) => setUser(updated)}
+          onBack={leaveToHome}
+        />
       ) : profileTarget ? (
         <ProfilePage
           entityType={profileTarget.type}
@@ -168,11 +205,13 @@ export const App: React.FC = () => {
             setGameCode(null);
             setInitialPartyCode(null);
             setRecreatePartyOnReturn(false);
+            setInPreferences(false);
             setProfileTarget(null);
             setKickedNotice(null);
           }}
           onOpenGame={openGame}
           onOpenProfile={openProfile}
+          onOpenPreferences={openPreferences}
           onOpenRules={() => setRulesOpen(true)}
         />
       )}

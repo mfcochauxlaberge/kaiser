@@ -1,5 +1,6 @@
 import type {
   AIModelSummary,
+  CardAppearance,
   CompetitorProfile,
   GameListItem,
   GlobalStats,
@@ -45,6 +46,15 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function apiMe(): Promise<{ user: UserProfile | null }> {
   return apiFetch('/api/auth/me');
+}
+
+export async function apiUpdatePreferences(prefs: {
+  appearance: CardAppearance;
+}): Promise<{ user: UserProfile }> {
+  return apiFetch('/api/preferences', {
+    method: 'PATCH',
+    body: JSON.stringify(prefs),
+  });
 }
 
 export async function apiLogin(

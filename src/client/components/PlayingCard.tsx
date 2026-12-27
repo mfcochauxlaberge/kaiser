@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BONUS_CARD_ID,
   type Card,
+  type CardAppearance,
   formatCardLabelFr,
   PENALTY_CARD_ID,
   type Suit,
@@ -23,6 +24,7 @@ interface PlayingCardProps {
   disabled?: boolean;
   highlighted?: boolean;
   isTrump?: boolean;
+  appearance?: CardAppearance;
   className?: string;
   style?: React.CSSProperties;
   onClick?: () => void;
@@ -42,6 +44,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   disabled = false,
   highlighted = false,
   isTrump = false,
+  appearance = 'classic',
   className = '',
   style,
   onClick,
@@ -50,15 +53,18 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   const cardBackground = isTrump ? TRUMP_TINT_GRADIENT[card.suit] : '#fdf8ec';
   const cardBorder = isTrump ? `1.5px solid ${palette.main}66` : '1.5px solid #c7b89c';
   const isLeader = card.rank === '0';
-  const isBonus = card.id === BONUS_CARD_ID; // Maréchal (+5)
-  const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier (-3)
-  const portraitSrc = `/portraits/${card.suit.toLowerCase()}.png`;
+  const isBonus = card.id === BONUS_CARD_ID; // Maréchal / Canadiens (+5)
+  const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier / Bruins (-3)
+  const portraitSrc =
+    appearance === 'hockey'
+      ? `/hockey/${card.suit.toLowerCase()}.png`
+      : `/portraits/${card.suit.toLowerCase()}.png`;
 
   const tooltip = isBonus
-    ? `${formatCardLabelFr(card)} : +5 points`
+    ? `${formatCardLabelFr(card, appearance)} : +5 points`
     : isPenalty
-      ? `${formatCardLabelFr(card)} : -3 points`
-      : formatCardLabelFr(card);
+      ? `${formatCardLabelFr(card, appearance)} : -3 points`
+      : formatCardLabelFr(card, appearance);
 
   const interactiveClass = playable
     ? 'cursor-pointer hover:-translate-y-4 hover:shadow-lg hover:ring-2 hover:ring-teal-600 transition-all duration-150'
@@ -112,7 +118,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         className={`relative inline-flex flex-col items-center justify-center font-bold shadow-xs shrink-0 ${SIZE_CLASSES.xs} ${highlightClass} ${className}`}
       >
         <span className="text-[11px] leading-none">{card.rank}</span>
-        <SuitEmblem suit={card.suit} className="w-3.5 h-3.5 mt-0.5" />
+        <SuitEmblem suit={card.suit} appearance={appearance} className="w-3.5 h-3.5 mt-0.5" />
       </div>
     );
   }
@@ -201,6 +207,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         </span>
         <SuitEmblem
           suit={card.suit}
+          appearance={appearance}
           className={size === 'sm' ? 'w-2.5 h-2.5 sm:w-3 sm:h-3 mt-0.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5'}
         />
       </div>
@@ -209,12 +216,19 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
         <SuitEmblem
           suit={card.suit}
+          appearance={appearance}
           className={
-            size === 'sm'
-              ? 'w-7 h-7 sm:w-8 sm:h-8'
-              : size === 'md'
+            appearance === 'hockey'
+              ? size === 'sm'
                 ? 'w-8 h-8 sm:w-9 sm:h-9'
-                : 'w-7 h-7 sm:w-10 sm:h-10'
+                : size === 'md'
+                  ? 'w-9 h-9 sm:w-10 sm:h-10'
+                  : 'w-9 h-9 sm:w-12 sm:h-12'
+              : size === 'sm'
+                ? 'w-7 h-7 sm:w-8 sm:h-8'
+                : size === 'md'
+                  ? 'w-8 h-8 sm:w-9 sm:h-9'
+                  : 'w-7 h-7 sm:w-10 sm:h-10'
           }
         />
       </div>
@@ -234,6 +248,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         </span>
         <SuitEmblem
           suit={card.suit}
+          appearance={appearance}
           className={size === 'sm' ? 'w-2.5 h-2.5 sm:w-3 sm:h-3 mt-0.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5'}
         />
       </div>

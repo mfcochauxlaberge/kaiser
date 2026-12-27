@@ -1,5 +1,6 @@
 import type {
   AIModelSummary,
+  CardAppearance,
   CompetitorProfile,
   GameListItem,
   GameMode,
@@ -197,6 +198,20 @@ export default {
         const user = await getAuthenticatedUser(env, request);
         if (!user) return json({ user: null }, 200);
         return json({ user }, 200);
+      }
+
+      // ===== USER PREFERENCES =====
+      if (pathname === '/api/preferences' && request.method === 'PATCH') {
+        const user = await getAuthenticatedUser(env, request);
+        if (!user) {
+          return json({ error: 'Connexion requise.' }, 401);
+        }
+        const body = (await request.json().catch(() => ({}))) as { appearance?: string };
+        const appearance: CardAppearance = body.appearance === 'hockey' ? 'hockey' : 'classic';
+        await env.DB.prepare('UPDATE users SET appearance = ? WHERE id = ?')
+          .bind(appearance, user.id)
+          .run();
+        return json({ user: { ...user, appearance } });
       }
 
       // ===== USERS / LEADERBOARD =====
@@ -855,14 +870,15 @@ export default {
         }
 
         const now = Date.now();
+        const gameAppearance: CardAppearance = user.appearance === 'hockey' ? 'hockey' : 'classic';
         await env.DB.prepare(
-          `INSERT INTO games (id, code, mode, status, is_private, host_user_id, created_at, last_activity_at)
-           VALUES (?, ?, 'competitive', 'waiting', 1, ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'waiting', 1, ?, ?, ?, ?)`
         )
-          .bind(gameId, code, user.id, now, now)
+          .bind(gameId, code, gameAppearance, user.id, now, now)
           .run();
 
-        // Initialize Durable Object room (private by default, competitive Elo)
+        // Initialize Durable Object room (private by default, competitive Elo, host's appearance)
         const doId = env.GAME_ROOM.idFromName(code);
         const stub = env.GAME_ROOM.get(doId);
         const initRes = await stub.fetch('https://room.internal/init', {
@@ -874,6 +890,7 @@ export default {
             hostUserId: user.id,
             hostUsername: user.username,
             hostElo: user.elo,
+            appearance: gameAppearance,
             partner,
           }),
         });

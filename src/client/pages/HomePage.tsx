@@ -26,6 +26,7 @@ import {
   BarChart3,
   Flame,
   Zap,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type {
   GameListItem,
@@ -58,6 +59,7 @@ interface HomePageProps {
   onLogout: () => void;
   onOpenGame: (code: string) => void;
   onOpenProfile: (type: 'user' | 'ai', id: string) => void;
+  onOpenPreferences: () => void;
   onOpenRules: () => void;
 }
 
@@ -71,6 +73,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onLogout,
   onOpenGame,
   onOpenProfile,
+  onOpenPreferences,
   onOpenRules,
 }) => {
   const [joinCode, setJoinCode] = useState('');
@@ -353,6 +356,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <span>Installer</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={onOpenPreferences}
+              title="Préférences"
+              className="flex items-center gap-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 border border-stone-200 px-3 py-2 text-xs sm:text-sm font-semibold text-stone-700 transition cursor-pointer"
+            >
+              <SlidersHorizontal className="w-4 h-4 text-teal-600" />
+              <span className="hidden sm:inline">Préférences</span>
+            </button>
             <button
               type="button"
               onClick={onOpenRules}
