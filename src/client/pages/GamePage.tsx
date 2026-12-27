@@ -66,6 +66,9 @@ export const GamePage: React.FC<GamePageProps> = ({
         } else if (msg.type === 'kicked') {
           unmountedRef.current = true;
           onKicked(msg.message, msg.partyCode ?? null);
+        } else if (msg.type === 'practice_cancelled') {
+          unmountedRef.current = true;
+          onLeavePage();
         } else if (msg.type === 'error') {
           setToastError(msg.message);
           window.setTimeout(() => setToastError((cur) => (cur === msg.message ? null : cur)), 4000);

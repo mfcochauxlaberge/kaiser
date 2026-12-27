@@ -14,7 +14,7 @@ export type SeatIndex = 0 | 1 | 2 | 3;
 export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
 export type GameStatus = 'waiting' | 'playing' | 'finished';
-export type GameMode = 'casual' | 'competitive';
+export type GameMode = 'casual' | 'competitive' | 'practice';
 export type CardAppearance = 'classic' | 'hockey' | 'elements' | 'pokemon';
 
 export function normalizeCardAppearance(value: unknown): CardAppearance {
@@ -340,6 +340,7 @@ export type ClientMessage =
   | { type: 'play_card'; cardId: string }
   | { type: 'claim_all' }
   | { type: 'ready_next_round' }
+  | { type: 'cancel_practice' }
   | { type: 'send_emoji'; emoji: string }
   | { type: 'ping' };
 
@@ -347,6 +348,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'state'; state: PublicGameState }
   | { type: 'kicked'; message: string; partyCode?: string | null }
+  | { type: 'practice_cancelled'; message: string }
   | { type: 'emoji'; id: string; seat: SeatIndex; username: string; emoji: string; sentAt: number }
   | { type: 'error'; message: string }
   | { type: 'pong'; serverNow: number };

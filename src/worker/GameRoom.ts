@@ -272,6 +272,7 @@ export class GameRoom extends DurableObject<Env> {
       const body = (await request.json()) as {
         gameId: string;
         code: string;
+        mode?: GameMode;
         hostUserId: string;
         hostUsername: string;
         appearance?: CardAppearance;
@@ -304,14 +305,15 @@ export class GameRoom extends DurableObject<Env> {
         };
       }
 
+      const roomMode: GameMode = body.mode === 'practice' ? 'practice' : 'competitive';
       this.room = {
         initialized: true,
         gameId: body.gameId,
         code: body.code,
-        mode: 'competitive',
+        mode: roomMode,
         isPrivate: true,
         appearance: normalizeCardAppearance(body.appearance),
-        anonymizePlayers: true,
+        anonymizePlayers: false,
         premadeTeams: body.premadeTeams ?? [false, false],
         status: 'waiting',
         hostUserId: body.hostUserId,
@@ -341,7 +343,10 @@ export class GameRoom extends DurableObject<Env> {
         forfeitTeam: null,
         eloChanges: [],
         readyForNextRoundSeats: [],
-        lastActionText: 'Partie compétitive trouvée — bonne chance !',
+        lastActionText:
+          roomMode === 'practice'
+            ? 'Mode Pratique (sans Elo) — bonne pratique !'
+            : 'Partie compétitive trouvée — bonne chance !',
         claimedBySeat: null,
         claimedPile: [],
         pendingAlarmKind: null,
@@ -477,6 +482,13 @@ export class GameRoom extends DurableObject<Env> {
       if (!userId || !username) {
         return new Response('Authentification requise', { status: 401 });
       }
+      // Practice games are strictly private to their seated human participants (no guests/spectators)
+      if (room.mode === 'practice') {
+        const isParticipant = room.seats.some((s) => !s.isBot && s.userId === userId);
+        if (!isParticipant) {
+          return new Response('Partie pratique privée : accès refusé.', { status: 403 });
+        }
+      }
 
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
@@ -513,6 +525,31 @@ export class GameRoom extends DurableObject<Env> {
     if (msg.type === 'ping') {
       const pong: ServerMessage = { type: 'pong', serverNow: Date.now() };
       ws.send(JSON.stringify(pong));
+      return;
+    }
+
+    if (msg.type === 'cancel_practice') {
+      if (room.mode !== 'practice') {
+        this.sendError(ws, 'Seule une partie pratique peut être annulée.');
+        return;
+      }
+      const isParticipant = room.seats.some((s) => !s.isBot && s.userId === meta.userId);
+      if (!isParticipant) return;
+
+      const cancelMsg: ServerMessage = {
+        type: 'practice_cancelled',
+        message: `${meta.username} a annulé la partie pratique.`,
+      };
+      const serialized = JSON.stringify(cancelMsg);
+      for (const clientWs of this.ctx.getWebSockets()) {
+        try {
+          clientWs.send(serialized);
+          clientWs.close(4403, 'Partie pratique annulée');
+        } catch {
+          // ignore
+        }
+      }
+      await this.deleteWaitingRoom();
       return;
     }
 
@@ -1740,6 +1777,7 @@ export class GameRoom extends DurableObject<Env> {
 
   private async persistRoundToD1(summary: RoundSummary): Promise<void> {
     const room = this.room!;
+    if (room.mode === 'practice') return;
     const now = Date.now();
     await this.env.DB.batch([
       this.env.DB.prepare(
@@ -1779,6 +1817,28 @@ export class GameRoom extends DurableObject<Env> {
   ): Promise<void> {
     const room = this.room!;
     const now = Date.now();
+
+    // Practice mode: never affects Elo, user stats, AI stats, or community history
+    if (room.mode === 'practice') {
+      await this.env.DB.prepare(
+        `UPDATE games
+         SET status = 'finished', winning_team = ?, forfeit_team = ?, team0_score = ?, team1_score = ?,
+             rounds_played = ?, finished_at = ?
+         WHERE id = ?`
+      )
+        .bind(
+          winningTeam,
+          forfeitTeam,
+          room.scores[0],
+          room.scores[1],
+          room.roundNumber,
+          now,
+          room.gameId
+        )
+        .run();
+      return;
+    }
+
     const stmts: D1PreparedStatement[] = [
       this.env.DB.prepare(
         `UPDATE games

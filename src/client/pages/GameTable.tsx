@@ -8,6 +8,7 @@ import {
   Copy,
   Crown,
   Eye,
+  GraduationCap,
   History,
   Link2,
   ListOrdered,
@@ -666,32 +667,53 @@ export const GameTable: React.FC<GameTableProps> = ({
               <ArrowLeft className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-1 rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-1.5">
-              <span className="font-mono text-xs sm:text-sm font-extrabold text-teal-800 tracking-wider">
-                {state.code}
-              </span>
-              <button
-                type="button"
-                onClick={copyCode}
-                title="Copier le code"
-                className="p-1 rounded hover:bg-stone-200/70 text-stone-500 cursor-pointer"
-              >
-                {copiedCode ? (
-                  <Check className="w-3.5 h-3.5 text-teal-600" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
+            {state.mode === 'practice' ? (
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-xl bg-sky-50 border border-sky-200 px-2.5 py-1.5 text-[11px] font-extrabold text-sky-800">
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span>Pratique</span>
+                  <span className="hidden sm:inline font-semibold text-sky-600">· Sans Elo</span>
+                </span>
+                {state.status === 'playing' && !state.isSpectator && (
+                  <button
+                    type="button"
+                    onClick={() => onSend({ type: 'cancel_practice' })}
+                    className="inline-flex items-center gap-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition cursor-pointer"
+                    title="Annuler cette partie pratique"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Annuler</span>
+                  </button>
                 )}
-              </button>
-              <button
-                type="button"
-                onClick={copyLink}
-                title="Copier le lien d'invitation"
-                className="flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 px-2 py-1 text-[11px] font-bold text-teal-800 transition cursor-pointer"
-              >
-                {copiedLink ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
-                <span className="hidden sm:inline">{copiedLink ? 'Copié' : 'Inviter'}</span>
-              </button>
-            </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-1.5">
+                <span className="font-mono text-xs sm:text-sm font-extrabold text-teal-800 tracking-wider">
+                  {state.code}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyCode}
+                  title="Copier le code"
+                  className="p-1 rounded hover:bg-stone-200/70 text-stone-500 cursor-pointer"
+                >
+                  {copiedCode ? (
+                    <Check className="w-3.5 h-3.5 text-teal-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={copyLink}
+                  title="Copier le lien d'invitation"
+                  className="flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 px-2 py-1 text-[11px] font-bold text-teal-800 transition cursor-pointer"
+                >
+                  {copiedLink ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                  <span className="hidden sm:inline">{copiedLink ? 'Copié' : 'Inviter'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Center: Mode + Trump & Scoreboard */}
