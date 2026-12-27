@@ -14,9 +14,16 @@ import {
   ListOrdered,
   Sparkles,
   Swords,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   X,
 } from 'lucide-react';
+import {
+  getNextRankProgress,
+  getRankChange,
+  getRankForElo,
+} from '../../shared/ranks';
 import {
   type ClientMessage,
   type CompletedTrick,
@@ -29,6 +36,7 @@ import {
   type TeamIndex,
 } from '../../shared/types';
 import { PlayingCard } from '../components/PlayingCard';
+import { RankIcon } from '../components/RankBadge';
 import { SuitEmblem } from '../components/SuitEmblem';
 
 export interface FloatingEmoji {
@@ -236,6 +244,9 @@ export const GameTable: React.FC<GameTableProps> = ({
           }`}
         />
         {seat.isBot && <Bot className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+        {seat.elo !== null && (
+          <RankIcon rank={getRankForElo(seat.elo)} className="w-4 h-4 shrink-0" />
+        )}
         <div className="min-w-0 flex items-center gap-1.5">
           <span className="text-xs sm:text-sm font-bold text-stone-900 truncate max-w-[115px] sm:max-w-[155px]">
             {seat.username ?? `Siège ${seatIdx + 1}`}
@@ -332,6 +343,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                 }`}
               />
               {seat.isBot && <Bot className="w-3 h-3 text-amber-600 shrink-0" />}
+              {seat.elo !== null && (
+                <RankIcon rank={getRankForElo(seat.elo)} className="w-3.5 h-3.5 shrink-0" />
+              )}
               <span className="text-xs font-bold text-stone-900 truncate">
                 {seat.username ?? `Siège ${seatIdx + 1}`}
               </span>
@@ -1349,32 +1363,125 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </div>
                 </div>
 
+                {/* Current player's new rank + promotion / demotion banner */}
+                {(() => {
+                  const myEloChange =
+                    state.mySeat !== null
+                      ? state.eloChanges?.find((c) => c.seat === state.mySeat) ?? null
+                      : null;
+                  const mySeatElo =
+                    state.mySeat !== null ? state.seats[state.mySeat]?.elo ?? null : null;
+                  const currentElo = myEloChange?.eloAfter ?? mySeatElo;
+                  if (currentElo === null) return null;
+
+                  const rankChange = myEloChange
+                    ? getRankChange(myEloChange.eloBefore, myEloChange.eloAfter)
+                    : null;
+                  const currentRank = rankChange ? rankChange.after : getRankForElo(currentElo);
+                  const nextProg = getNextRankProgress(currentElo);
+
+                  return (
+                    <div
+                      className={`mt-4 rounded-2xl border p-3.5 text-left ${
+                        rankChange?.direction === 'up'
+                          ? 'bg-emerald-50/90 border-emerald-300'
+                          : rankChange?.direction === 'down'
+                            ? 'bg-rose-50/90 border-rose-300'
+                            : 'bg-stone-50 border-stone-200'
+                      }`}
+                    >
+                      {rankChange?.direction === 'up' && (
+                        <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 text-white px-2.5 py-0.5 text-[11px] font-extrabold">
+                          <TrendingUp className="w-3.5 h-3.5" />
+                          Promotion ! {rankChange.before.name} → {rankChange.after.name}
+                        </div>
+                      )}
+                      {rankChange?.direction === 'down' && (
+                        <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-rose-600 text-white px-2.5 py-0.5 text-[11px] font-extrabold">
+                          <TrendingDown className="w-3.5 h-3.5" />
+                          Rétrogradation : {rankChange.before.name} → {rankChange.after.name}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-3">
+                        <RankIcon rank={currentRank} className="w-11 h-11 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                            Ton rang
+                          </div>
+                          <div className="flex items-baseline gap-2 flex-wrap">
+                            <span className={`font-display text-xl font-bold ${currentRank.textClass}`}>
+                              {currentRank.name}
+                            </span>
+                            <span className="font-mono text-xs font-extrabold text-stone-700">
+                              {currentElo} Elo
+                            </span>
+                            {myEloChange && (
+                              <span
+                                className={`font-mono text-xs font-extrabold ${
+                                  myEloChange.delta >= 0 ? 'text-teal-700' : 'text-rose-600'
+                                }`}
+                              >
+                                ({myEloChange.delta >= 0 ? `+${myEloChange.delta}` : myEloChange.delta})
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-stone-500 mt-0.5">
+                            {nextProg.next
+                              ? `Encore ${nextProg.pointsToNext} pts pour ${nextProg.next.name}`
+                              : 'Rang maximal atteint !'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {state.eloChanges && state.eloChanges.length > 0 && (
-                  <div className="mt-4 rounded-2xl bg-stone-50 border border-stone-200 p-3 text-left">
+                  <div className="mt-3 rounded-2xl bg-stone-50 border border-stone-200 p-3 text-left">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-2">
-                      Ajustement Elo
+                      Ajustement Elo &amp; rangs
                     </div>
                     <div className="space-y-1.5 text-xs">
-                      {state.eloChanges.map((c) => (
-                        <div key={c.seat} className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-stone-800 truncate">
-                            {c.entityName}
-                          </span>
-                          <span className="font-mono shrink-0">
-                            <span className="text-stone-400">{c.eloBefore} → </span>
-                            <strong className="text-stone-900">{c.eloAfter}</strong>{' '}
-                            <span
-                              className={
-                                c.delta >= 0
-                                  ? 'text-teal-700 font-extrabold'
-                                  : 'text-rose-600 font-extrabold'
-                              }
-                            >
-                              ({c.delta >= 0 ? `+${c.delta}` : c.delta})
+                      {state.eloChanges.map((c) => {
+                        const rc = getRankChange(c.eloBefore, c.eloAfter);
+                        return (
+                          <div key={c.seat} className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-stone-800 truncate inline-flex items-center gap-1.5 min-w-0">
+                              <RankIcon rank={rc.after} className="w-4 h-4 shrink-0" />
+                              <span className="truncate">{c.entityName}</span>
+                              {rc.direction === 'up' && (
+                                <span
+                                  title={`Promu : ${rc.before.name} → ${rc.after.name}`}
+                                  className="inline-flex items-center gap-0.5 rounded bg-emerald-100 text-emerald-800 px-1 py-0.5 text-[10px] font-extrabold shrink-0"
+                                >
+                                  ↑ {rc.after.name}
+                                </span>
+                              )}
+                              {rc.direction === 'down' && (
+                                <span
+                                  title={`Rétrogradé : ${rc.before.name} → ${rc.after.name}`}
+                                  className="inline-flex items-center gap-0.5 rounded bg-rose-100 text-rose-700 px-1 py-0.5 text-[10px] font-extrabold shrink-0"
+                                >
+                                  ↓ {rc.after.name}
+                                </span>
+                              )}
                             </span>
-                          </span>
-                        </div>
-                      ))}
+                            <span className="font-mono shrink-0">
+                              <span className="text-stone-400">{c.eloBefore} → </span>
+                              <strong className="text-stone-900">{c.eloAfter}</strong>{' '}
+                              <span
+                                className={
+                                  c.delta >= 0
+                                    ? 'text-teal-700 font-extrabold'
+                                    : 'text-rose-600 font-extrabold'
+                                }
+                              >
+                                ({c.delta >= 0 ? `+${c.delta}` : c.delta})
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

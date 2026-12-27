@@ -47,5 +47,35 @@
       "tag": "v2",
       "new_sqlite_classes": ["Matchmaker"]
     }
-  ]
+  ],
+  "env": {
+    "preview": {
+      "name": "kaiser-preview",
+      "workers_dev": true,
+      "routes": [],
+      "triggers": {
+        "crons": []
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "kaiser-joffre-db",
+          "database_id": "10ca8efe-033a-4b96-bbf9-f5787cedcf14",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "GAME_ROOM",
+            "class_name": "GameRoom"
+          },
+          {
+            "name": "MATCHMAKER",
+            "class_name": "Matchmaker"
+          }
+        ]
+      }
+    }
+  }
 }

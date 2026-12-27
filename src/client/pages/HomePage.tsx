@@ -37,6 +37,8 @@ import type {
   PartyMemberInfo,
   UserProfile,
 } from '../../shared/types';
+import { getRankForElo } from '../../shared/ranks';
+import { RankBadge, RankIcon } from '../components/RankBadge';
 import {
   apiCreateGame,
   apiGetGames,
@@ -401,7 +403,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               title="Voir mon profil"
               className="hidden md:flex items-center gap-2 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 transition cursor-pointer"
             >
-              <span className="w-2 h-2 rounded-full bg-teal-500" />
+              <RankIcon rank={getRankForElo(user.elo)} className="w-5 h-5" />
               <span className="text-sm font-bold text-teal-900">{user.username}</span>
               <span className="text-xs font-mono font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg">
                 {user.elo} Elo
@@ -473,9 +475,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                         </div>
                       </div>
                     </div>
-                    <span className="font-mono text-xs font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg shrink-0">
-                      {m.elo}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <RankBadge elo={m.elo} size="xs" />
+                      <span className="font-mono text-xs font-extrabold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-lg">
+                        {m.elo}
+                      </span>
+                    </div>
                   </div>
                 ))}
 
@@ -648,8 +653,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5">
-                  <div className="text-2xl font-extrabold text-amber-800">{user.elo}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Score Elo</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-2xl font-extrabold text-amber-800">{user.elo}</div>
+                    <RankBadge elo={user.elo} size="xs" />
+                  </div>
+                  <div className="text-xs text-stone-500 mt-0.5">Score Elo &amp; rang</div>
                 </div>
                 <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-3.5">
                   <div className="text-2xl font-extrabold text-stone-900">{user.rankedPlayed}</div>
@@ -740,7 +748,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {globalStats.standoutPlayers.map((p, idx) => (
+                  {globalStats.standoutPlayers.map((p) => (
                     <button
                       key={p.id}
                       type="button"
@@ -748,9 +756,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       className="rounded-2xl bg-stone-50/90 hover:bg-teal-50/70 border border-stone-200 hover:border-teal-300 p-3.5 text-left transition flex items-center justify-between gap-3 cursor-pointer"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-lg shrink-0">
-                          {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}
-                        </span>
+                        <RankIcon rank={getRankForElo(p.elo)} className="w-7 h-7 shrink-0" />
                         <div className="min-w-0">
                           <div className="font-bold text-stone-900 text-sm truncate">{p.name}</div>
                           <div className="text-[11px] font-mono text-stone-500">
@@ -1098,10 +1104,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                               }`}
                             >
                               <td className="py-3 px-3 font-mono font-bold text-stone-500">
-                                {i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}
+                                {i + 1}
                               </td>
                               <td className="py-3 px-3">
                                 <div className="font-bold text-stone-900 hover:text-teal-700 flex items-center gap-1.5">
+                                  <RankIcon rank={getRankForElo(e.elo)} className="w-5 h-5 shrink-0" />
                                   <span>{e.name}</span>
                                   {e.type === 'ai' && (
                                     <Bot

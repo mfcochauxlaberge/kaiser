@@ -12,7 +12,9 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { CompetitorProfile, ProfileEloPoint } from '../../shared/types';
+import { getNextRankProgress } from '../../shared/ranks';
 import { apiGetProfile } from '../api';
+import { RankBadge, RankIcon } from '../components/RankBadge';
 
 interface ProfilePageProps {
   entityType: 'user' | 'ai';
@@ -334,14 +336,28 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
 
-            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-5 py-3 text-right">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
-                Score Elo
-              </div>
-              <div className="font-mono text-3xl font-extrabold text-amber-900 leading-tight">
-                {profile.elo}
-              </div>
-            </div>
+            {(() => {
+              const prog = getNextRankProgress(profile.elo);
+              return (
+                <div className="rounded-2xl bg-amber-50/90 border border-amber-200 px-4 py-3 flex items-center gap-3.5">
+                  <RankIcon rank={prog.current} className="w-11 h-11 shrink-0" />
+                  <div className="text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <RankBadge elo={profile.elo} size="xs" />
+                    </div>
+                    <div className="font-mono text-2xl sm:text-3xl font-extrabold text-amber-900 leading-tight mt-0.5">
+                      {profile.elo}
+                      <span className="text-xs font-semibold text-amber-700 ml-1">Elo</span>
+                    </div>
+                    <div className="text-[11px] text-stone-500">
+                      {prog.next
+                        ? `Encore ${prog.pointsToNext} pts pour ${prog.next.name}`
+                        : 'Rang maximal'}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Stats Grid */}
