@@ -303,7 +303,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           border: cardBorder,
           ...style,
         }}
-        className={`relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
+        className={`block relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
       >
         {isFullBleedZero ? (
           <>
@@ -336,7 +336,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               style={{ border: innerHairlineBorder }}
             />
             {isTraditional ? (
-              <div className="relative w-full h-full flex items-center justify-center pointer-events-none">
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <svg
                   viewBox="0 0 80 112"
                   className="absolute inset-0 w-full h-full pointer-events-none"
