@@ -15,9 +15,17 @@ export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
 export type GameStatus = 'waiting' | 'playing' | 'finished';
 export type GameMode = 'casual' | 'competitive' | 'practice';
-export type CardAppearance = 'classic' | 'hockey' | 'elements' | 'pokemon';
+export type CardAppearance =
+  | 'classic'
+  | 'high-contrast'
+  | 'traditional'
+  | 'hockey'
+  | 'elements'
+  | 'pokemon';
 
 export function normalizeCardAppearance(value: unknown): CardAppearance {
+  if (value === 'high-contrast') return 'high-contrast';
+  if (value === 'traditional') return 'traditional';
   if (value === 'hockey') return 'hockey';
   if (value === 'elements') return 'elements';
   if (value === 'pokemon') return 'pokemon';
@@ -425,7 +433,20 @@ export const POKEMON_LEADER_NAMES_FR: Record<Suit, string> = {
   EN: 'Tortank',
 };
 
+export const TRADITIONAL_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Cœur',
+  RU: 'Trèfle',
+  DE: 'Pique',
+  EN: 'Carreau',
+};
+
 export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'classic'): string {
+  if (appearance === 'traditional') {
+    if (card.rank === '0') {
+      return `As de ${TRADITIONAL_SUIT_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
+    }
+    return `${card.rank} de ${TRADITIONAL_SUIT_NAMES_FR[card.suit]}`;
+  }
   if (appearance === 'hockey') {
     if (card.rank === '0') {
       return `${HOCKEY_TEAM_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;

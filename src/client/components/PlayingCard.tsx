@@ -36,6 +36,54 @@ const INNER_HAIRLINE_COLORS: Record<Suit, string> = {
   EN: '#abbbdc',
 };
 
+const HIGH_CONTRAST_PALETTE: Record<
+  Suit,
+  { main: string; dark: string; border: string; inner: string; trumpBg: string; trumpBorder: string }
+> = {
+  FR: {
+    main: '#dc2626',
+    dark: '#991b1b',
+    border: '#dc2626',
+    inner: '#fca5a5',
+    trumpBg: 'linear-gradient(145deg, #fff5f5 0%, #fee2e2 55%, #fecaca 100%)',
+    trumpBorder: '#b91c1c',
+  },
+  RU: {
+    main: '#16a34a',
+    dark: '#14532d',
+    border: '#16a34a',
+    inner: '#86efac',
+    trumpBg: 'linear-gradient(145deg, #f0fdf4 0%, #dcfce7 55%, #bbf7d0 100%)',
+    trumpBorder: '#15803d',
+  },
+  DE: {
+    main: '#78350f',
+    dark: '#451a03',
+    border: '#78350f',
+    inner: '#d6a97a',
+    trumpBg: 'linear-gradient(145deg, #fffbeb 0%, #f5e1c8 55%, #e8c49a 100%)',
+    trumpBorder: '#5c280a',
+  },
+  EN: {
+    main: '#2563eb',
+    dark: '#1e3a8a',
+    border: '#2563eb',
+    inner: '#93c5fd',
+    trumpBg: 'linear-gradient(145deg, #eff6ff 0%, #dbeafe 55%, #bfdbfe 100%)',
+    trumpBorder: '#1d4ed8',
+  },
+};
+
+const TRADITIONAL_PALETTE: Record<
+  Suit,
+  { main: string; dark: string; inner: string; trumpBorder: string }
+> = {
+  FR: { main: '#dc2626', dark: '#991b1b', inner: '#e5b8b8', trumpBorder: '#dc2626' },
+  RU: { main: '#15803d', dark: '#14532d', inner: '#b2d4bc', trumpBorder: '#15803d' },
+  DE: { main: '#6b3e1b', dark: '#3e210b', inner: '#d1b59d', trumpBorder: '#6b3e1b' },
+  EN: { main: '#1d4ed8', dark: '#1e3a8a', inner: '#b3c6e8', trumpBorder: '#1d4ed8' },
+};
+
 const TRUMP_FULLBLEED_WASH: Record<Suit, string> = {
   FR: 'linear-gradient(145deg, rgba(254, 226, 226, 0.22) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(254, 202, 202, 0.22) 100%)',
   RU: 'linear-gradient(145deg, rgba(220, 252, 231, 0.22) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(187, 247, 208, 0.22) 100%)',
@@ -75,12 +123,51 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   style,
   onClick,
 }) => {
-  const palette = SUIT_COLORS[card.suit];
-  const cardBackground = isTrump ? TRUMP_TINT_GRADIENT[card.suit] : '#fdf8ec';
-  const borderColor = isTrump ? TRUMP_BORDER_COLORS[card.suit] : NEUTRAL_CARD_BORDER;
-  const cardBorder = `1.5px solid ${borderColor}`;
-  const miniCardBorder = `1px solid ${borderColor}`;
-  const innerHairlineBorder = `1px solid ${INNER_HAIRLINE_COLORS[card.suit]}`;
+  const isHighContrast = appearance === 'high-contrast';
+  const isTraditional = appearance === 'traditional';
+  const palette = isHighContrast
+    ? {
+        main: HIGH_CONTRAST_PALETTE[card.suit].main,
+        dark: HIGH_CONTRAST_PALETTE[card.suit].dark,
+      }
+    : isTraditional
+      ? {
+          main: TRADITIONAL_PALETTE[card.suit].main,
+          dark: TRADITIONAL_PALETTE[card.suit].dark,
+        }
+      : SUIT_COLORS[card.suit];
+
+  const cardBackground = isHighContrast
+    ? isTrump
+      ? HIGH_CONTRAST_PALETTE[card.suit].trumpBg
+      : '#ffffff'
+    : isTraditional
+      ? isTrump
+        ? TRUMP_TINT_GRADIENT[card.suit]
+        : '#ffffff'
+      : isTrump
+        ? TRUMP_TINT_GRADIENT[card.suit]
+        : '#fdf8ec';
+
+  const borderColor = isHighContrast
+    ? isTrump
+      ? HIGH_CONTRAST_PALETTE[card.suit].trumpBorder
+      : HIGH_CONTRAST_PALETTE[card.suit].border
+    : isTraditional
+      ? isTrump
+        ? TRADITIONAL_PALETTE[card.suit].trumpBorder
+        : '#d4cdc0'
+      : isTrump
+        ? TRUMP_BORDER_COLORS[card.suit]
+        : NEUTRAL_CARD_BORDER;
+
+  const cardBorder = isHighContrast ? `2px solid ${borderColor}` : `1.5px solid ${borderColor}`;
+  const miniCardBorder = isHighContrast ? `1.5px solid ${borderColor}` : `1px solid ${borderColor}`;
+  const innerHairlineBorder = isHighContrast
+    ? `1.5px solid ${HIGH_CONTRAST_PALETTE[card.suit].inner}`
+    : isTraditional
+      ? `1px solid ${TRADITIONAL_PALETTE[card.suit].inner}`
+      : `1px solid ${INNER_HAIRLINE_COLORS[card.suit]}`;
   const isLeader = card.rank === '0';
   const isBonus = card.id === BONUS_CARD_ID; // Maréchal / Canadiens (+5)
   const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier / Bruins (-3)
@@ -134,15 +221,21 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           title={tooltip}
           className={`relative inline-flex items-center justify-center overflow-hidden shadow-xs shrink-0 ${SIZE_CLASSES.xs} ${highlightClass} ${className}`}
         >
-          <img
-            src={portraitSrc}
-            alt={tooltip}
-            className={
-              isFullBleedZero
-                ? 'w-full h-full object-cover pointer-events-none'
-                : 'w-[88%] h-[88%] object-contain pointer-events-none'
-            }
-          />
+          {isTraditional ? (
+            <div className="relative w-full h-full flex items-center justify-center">
+              <SuitEmblem suit={card.suit} appearance="traditional" className="w-5 h-5" />
+            </div>
+          ) : (
+            <img
+              src={portraitSrc}
+              alt={tooltip}
+              className={
+                isFullBleedZero
+                  ? 'w-full h-full object-cover pointer-events-none'
+                  : 'w-[88%] h-[88%] object-contain pointer-events-none'
+              }
+            />
+          )}
           {(isBonus || isPenalty) && (
             <span
               className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 px-1 rounded-full text-[7px] font-extrabold font-sans leading-tight ${
@@ -242,13 +335,64 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none z-10"
               style={{ border: innerHairlineBorder }}
             />
-            {/* Transparent hand-drawn portrait */}
-            <img
-              src={portraitSrc}
-              alt={tooltip}
-              draggable={false}
-              className="absolute inset-1.5 sm:inset-2 w-[calc(100%-12px)] sm:w-[calc(100%-16px)] h-[calc(100%-12px)] sm:h-[calc(100%-16px)] object-contain object-center pointer-events-none"
-            />
+            {isTraditional ? (
+              <div className="relative w-full h-full flex items-center justify-center pointer-events-none">
+                <svg
+                  viewBox="0 0 80 112"
+                  className="absolute inset-0 w-full h-full pointer-events-none"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="6"
+                    y="6"
+                    width="68"
+                    height="100"
+                    rx="8"
+                    stroke={palette.main}
+                    strokeWidth="1.2"
+                    strokeDasharray="3 2"
+                    opacity="0.45"
+                  />
+                  <circle
+                    cx="40"
+                    cy="54"
+                    r="24"
+                    fill={palette.main}
+                    opacity="0.09"
+                    stroke={palette.main}
+                    strokeWidth="1.2"
+                    strokeOpacity="0.35"
+                  />
+                  <path
+                    d="M27 24 L33 17 L40 22 L47 17 L53 24 Z"
+                    fill={palette.main}
+                    opacity="0.85"
+                  />
+                </svg>
+                <div className="relative z-10 -mt-1">
+                  <SuitEmblem
+                    suit={card.suit}
+                    appearance="traditional"
+                    className={
+                      size === 'sm'
+                        ? 'w-8 h-8 sm:w-9 sm:h-9'
+                        : size === 'md'
+                          ? 'w-9 h-9 sm:w-10 sm:h-10'
+                          : 'w-9 h-9 sm:w-11 sm:h-11'
+                    }
+                  />
+                </div>
+              </div>
+            ) : (
+              /* Transparent hand-drawn portrait */
+              <img
+                src={portraitSrc}
+                alt={tooltip}
+                draggable={false}
+                className="absolute inset-1.5 sm:inset-2 w-[calc(100%-12px)] sm:w-[calc(100%-16px)] h-[calc(100%-12px)] sm:h-[calc(100%-16px)] object-contain object-center pointer-events-none"
+              />
+            )}
           </>
         )}
         {badgeHtml}
@@ -289,9 +433,13 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               ? size === 'sm'
                 ? 'text-[12px] sm:text-sm font-normal leading-none'
                 : 'text-[13px] sm:text-base font-normal leading-none'
-              : size === 'sm'
-                ? 'text-xs sm:text-sm font-bold'
-                : 'text-xs sm:text-base font-bold'
+              : isHighContrast
+                ? size === 'sm'
+                  ? 'text-xs sm:text-sm font-extrabold'
+                  : 'text-sm sm:text-base font-extrabold'
+                : size === 'sm'
+                  ? 'text-xs sm:text-sm font-bold'
+                  : 'text-xs sm:text-base font-bold'
           }
         >
           {card.rank}
@@ -335,9 +483,13 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               ? size === 'sm'
                 ? 'text-[12px] sm:text-sm font-normal leading-none'
                 : 'text-[13px] sm:text-base font-normal leading-none'
-              : size === 'sm'
-                ? 'text-xs sm:text-sm font-bold'
-                : 'text-xs sm:text-base font-bold'
+              : isHighContrast
+                ? size === 'sm'
+                  ? 'text-xs sm:text-sm font-extrabold'
+                  : 'text-sm sm:text-base font-extrabold'
+                : size === 'sm'
+                  ? 'text-xs sm:text-sm font-bold'
+                  : 'text-xs sm:text-base font-bold'
           }
         >
           {card.rank}

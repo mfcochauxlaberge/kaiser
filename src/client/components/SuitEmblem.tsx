@@ -8,6 +8,20 @@ interface SuitEmblemProps {
   colorOverride?: string;
 }
 
+const HIGH_CONTRAST_SUIT_COLORS: Record<Suit, string> = {
+  FR: '#dc2626',
+  RU: '#16a34a',
+  DE: '#78350f',
+  EN: '#2563eb',
+};
+
+const TRADITIONAL_SUIT_COLORS: Record<Suit, string> = {
+  FR: '#dc2626',
+  RU: '#15803d',
+  DE: '#6b3e1b',
+  EN: '#1d4ed8',
+};
+
 export const SuitEmblem: React.FC<SuitEmblemProps> = ({
   suit,
   appearance = 'classic',
@@ -27,7 +41,52 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
     );
   }
 
-  const fill = colorOverride ?? SUIT_COLORS[suit].main;
+  const fill =
+    colorOverride ??
+    (appearance === 'high-contrast'
+      ? HIGH_CONTRAST_SUIT_COLORS[suit]
+      : appearance === 'traditional'
+        ? TRADITIONAL_SUIT_COLORS[suit]
+        : SUIT_COLORS[suit].main);
+
+  if (appearance === 'traditional') {
+    if (suit === 'FR') {
+      // Cœur (Rouge)
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill={fill} aria-hidden="true">
+          <path d="M16 28.5C15.5 28.5 15 28.3 14.6 27.9C9.1 22.8 3.5 17.8 3.5 11.7C3.5 7.2 7 4 11.2 4C13.6 4 15.2 5.2 16 6.7C16.8 5.2 18.4 4 20.8 4C25 4 28.5 7.2 28.5 11.7C28.5 17.8 22.9 22.8 17.4 27.9C17 28.3 16.5 28.5 16 28.5Z" />
+        </svg>
+      );
+    }
+    if (suit === 'DE') {
+      // Pique (Brun)
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill={fill} aria-hidden="true">
+          <path d="M16 3C16 3 4.5 12.2 4.5 18.4C4.5 22.1 7.3 24.6 10.6 24.6C12.5 24.6 14 23.7 14.9 22.4C14.7 25 13.7 27.1 11.5 28.8H20.5C18.3 27.1 17.3 25 17.1 22.4C18 23.7 19.5 24.6 21.4 24.6C24.7 24.6 27.5 22.1 27.5 18.4C27.5 12.2 16 3 16 3Z" />
+        </svg>
+      );
+    }
+    if (suit === 'RU') {
+      // Trèfle (Vert) — centre plein et pied évasé classique
+      return (
+        <svg viewBox="0 0 32 32" className={className} fill={fill} aria-hidden="true">
+          <circle cx="16" cy="9.8" r="5.8" />
+          <circle cx="10.2" cy="17.6" r="5.6" />
+          <circle cx="21.8" cy="17.6" r="5.6" />
+          <circle cx="16" cy="16" r="4" />
+          <path d="M14.6 17.5H17.4C17.4 22.2 18.4 25.8 20.6 28.5H11.4C13.6 25.8 14.6 22.2 14.6 17.5Z" />
+        </svg>
+      );
+    }
+    // EN: Carreau (Bleu)
+    return (
+      <svg viewBox="0 0 32 32" className={className} fill={fill} aria-hidden="true">
+        <path d="M16 2.5C19.2 8.2 23.2 12.4 28.5 16C23.2 19.6 19.2 23.8 16 29.5C12.8 23.8 8.8 19.6 3.5 16C8.8 12.4 12.8 8.2 16 2.5Z" />
+      </svg>
+    );
+  }
+
+  const innerDotFill = appearance === 'high-contrast' ? '#ffffff' : '#fdf8ec';
 
   if (appearance === 'hockey') {
     if (suit === 'FR') {
@@ -103,7 +162,7 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
     return (
       <svg viewBox="0 0 32 32" className={className} fill={fill} aria-hidden="true">
         <path d="M16 2.5l2.8 7.2 7.5-2.4-2.4 7.5 7.2 2.8-7.2 2.8 2.4 7.5-7.5-2.4L16 30.5l-2.8-7.2-7.5 2.4 2.4-7.5-7.2-2.8 7.2-2.8-2.4-7.5 7.5 2.4L16 2.5z" />
-        <circle cx="16" cy="16.5" r="3.4" fill="#fdf8ec" />
+        <circle cx="16" cy="16.5" r="3.4" fill={innerDotFill} />
       </svg>
     );
   }
@@ -113,7 +172,7 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
     return (
       <svg viewBox="0 0 32 32" className={className} fill={fill} aria-hidden="true">
         <path d="M11 4h10l-2.3 9.7L28 11v10l-9.3-2.7L21 28H11l2.3-9.7L4 21V11l9.3 2.7L11 4z" />
-        <circle cx="16" cy="16" r="2.8" fill="#fdf8ec" />
+        <circle cx="16" cy="16" r="2.8" fill={innerDotFill} />
       </svg>
     );
   }

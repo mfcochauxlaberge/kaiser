@@ -36,6 +36,16 @@ const APPEARANCE_OPTIONS: Array<{
     subtitle: 'Cartes vintage illustrées : Maréchal (+5), Tsar, Chancelier (-3) et Roi.',
   },
   {
+    id: 'high-contrast',
+    title: 'Contraste élevé',
+    subtitle: 'Style classique sur fond blanc pur avec couleurs plus vives et bordures colorées par sorte.',
+  },
+  {
+    id: 'traditional',
+    title: 'Traditionnel',
+    subtitle: 'Cartes à jouer classiques : Cœur rouge (+5), Trèfle vert, Pique brun (-3) et Carreau bleu.',
+  },
+  {
     id: 'hockey',
     title: 'Hockey',
     subtitle: 'Logos dessinés à la main : Canadiens (+5), Maple Leafs, Bruins (-3) et Sénateurs.',
