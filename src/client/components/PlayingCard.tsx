@@ -93,7 +93,7 @@ const TRUMP_FULLBLEED_WASH: Record<Suit, string> = {
 
 interface PlayingCardProps {
   card: Card;
-  size?: 'xs' | 'sm' | 'md' | 'fan';
+  size?: 'xs' | 'sm' | 'md' | 'fan' | 'trick';
   playable?: boolean;
   disabled?: boolean;
   highlighted?: boolean;
@@ -108,7 +108,8 @@ const SIZE_CLASSES = {
   xs: 'w-9 h-12 rounded-md',
   sm: 'w-[56px] h-[80px] sm:w-[70px] sm:h-[100px] rounded-xl',
   md: 'w-[62px] h-[88px] sm:w-[76px] sm:h-[108px] rounded-xl',
-  fan: 'w-[58px] h-[86px] sm:w-[84px] sm:h-[120px] rounded-xl',
+  fan: 'w-[var(--fan-w,84px)] h-[var(--fan-h,120px)] rounded-xl',
+  trick: 'w-[var(--trick-w,70px)] h-[var(--trick-h,100px)] rounded-xl',
 };
 
 export const PlayingCard: React.FC<PlayingCardProps> = ({
@@ -273,10 +274,37 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     );
   }
 
+  const isFluidSize = size === 'fan' || size === 'trick';
+  const fluidWidthVar = size === 'fan' ? 'var(--fan-w, 84px)' : 'var(--trick-w, 70px)';
+  const fluidDigitFontSize = isFluidSize ? `clamp(12px, calc(${fluidWidthVar} * 0.21), 26px)` : undefined;
+  const fluidCornerEmblemStyle: React.CSSProperties | undefined = isFluidSize
+    ? {
+        width: `clamp(10px, calc(${fluidWidthVar} * 0.17), 22px)`,
+        height: `clamp(10px, calc(${fluidWidthVar} * 0.17), 22px)`,
+      }
+    : undefined;
+  const fluidCenterEmblemStyle: React.CSSProperties | undefined = isFluidSize
+    ? {
+        width:
+          appearance === 'elements' || appearance === 'pokemon'
+            ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
+            : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
+        height:
+          appearance === 'elements' || appearance === 'pokemon'
+            ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
+            : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
+      }
+    : undefined;
+
   const badgeHtml =
     isBonus || isPenalty ? (
       <div className="absolute bottom-1 sm:bottom-1.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
         <span
+          style={
+            isFluidSize
+              ? { fontSize: `clamp(9px, calc(${fluidWidthVar} * 0.13), 14px)` }
+              : undefined
+          }
           className={`px-1.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold font-sans leading-none shadow-xs ${
             isBonus
               ? 'bg-[#b91c1c] text-white ring-1 ring-amber-200'
@@ -370,16 +398,16 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
                     opacity="0.85"
                   />
                 </svg>
-                <div className="relative z-10 -mt-1">
+                <div className="relative z-10 -mt-1" style={fluidCenterEmblemStyle}>
                   <SuitEmblem
                     suit={card.suit}
                     appearance="traditional"
                     className={
-                      size === 'sm'
-                        ? 'w-8 h-8 sm:w-9 sm:h-9'
-                        : size === 'md'
-                          ? 'w-9 h-9 sm:w-10 sm:h-10'
-                          : 'w-9 h-9 sm:w-11 sm:h-11'
+                      isFluidSize
+                        ? 'w-full h-full'
+                        : size === 'sm'
+                          ? 'w-8 h-8 sm:w-9 sm:h-9'
+                          : 'w-9 h-9 sm:w-10 sm:h-10'
                     }
                   />
                 </div>
@@ -427,47 +455,53 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       {/* Top-left index */}
       <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 flex flex-col items-center leading-none z-10">
         <span
-          style={pokemonDigitStyle}
+          style={{
+            ...pokemonDigitStyle,
+            ...(fluidDigitFontSize ? { fontSize: fluidDigitFontSize } : {}),
+          }}
           className={
             isPokemon
-              ? size === 'sm'
-                ? 'text-[12px] sm:text-sm font-normal leading-none'
-                : 'text-[13px] sm:text-base font-normal leading-none'
+              ? 'font-normal leading-none'
               : isHighContrast
-                ? size === 'sm'
-                  ? 'text-xs sm:text-sm font-extrabold'
-                  : 'text-sm sm:text-base font-extrabold'
-                : size === 'sm'
-                  ? 'text-xs sm:text-sm font-bold'
-                  : 'text-xs sm:text-base font-bold'
+                ? 'font-extrabold leading-none'
+                : 'font-bold leading-none'
           }
         >
           {card.rank}
         </span>
-        <SuitEmblem
-          suit={card.suit}
-          appearance={appearance}
-          className={size === 'sm' ? 'w-2.5 h-2.5 sm:w-3 sm:h-3 mt-0.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5'}
-        />
+        <span style={fluidCornerEmblemStyle} className="inline-flex items-center justify-center mt-0.5">
+          <SuitEmblem
+            suit={card.suit}
+            appearance={appearance}
+            className={
+              isFluidSize
+                ? 'w-full h-full'
+                : size === 'sm'
+                  ? 'w-2.5 h-2.5 sm:w-3 sm:h-3'
+                  : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
+            }
+          />
+        </span>
       </div>
 
       {/* Dead-center suit emblem — NEVER shifts */}
-      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+      <div
+        style={fluidCenterEmblemStyle}
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center"
+      >
         <SuitEmblem
           suit={card.suit}
           appearance={appearance}
           className={
-            appearance === 'elements' || appearance === 'pokemon'
-              ? size === 'sm'
-                ? 'w-8 h-8 sm:w-9 sm:h-9'
-                : size === 'md'
-                  ? 'w-9 h-9 sm:w-10 sm:h-10'
-                  : 'w-9 h-9 sm:w-12 sm:h-12'
-              : size === 'sm'
-                ? 'w-7 h-7 sm:w-8 sm:h-8'
-                : size === 'md'
+            isFluidSize
+              ? 'w-full h-full'
+              : appearance === 'elements' || appearance === 'pokemon'
+                ? size === 'sm'
                   ? 'w-8 h-8 sm:w-9 sm:h-9'
-                  : 'w-7 h-7 sm:w-10 sm:h-10'
+                  : 'w-9 h-9 sm:w-10 sm:h-10'
+                : size === 'sm'
+                  ? 'w-7 h-7 sm:w-8 sm:h-8'
+                  : 'w-8 h-8 sm:w-9 sm:h-9'
           }
         />
       </div>
@@ -477,28 +511,33 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       {/* Bottom-right index */}
       <div className="absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 flex flex-col items-center leading-none rotate-180 z-10">
         <span
-          style={pokemonDigitStyle}
+          style={{
+            ...pokemonDigitStyle,
+            ...(fluidDigitFontSize ? { fontSize: fluidDigitFontSize } : {}),
+          }}
           className={
             isPokemon
-              ? size === 'sm'
-                ? 'text-[12px] sm:text-sm font-normal leading-none'
-                : 'text-[13px] sm:text-base font-normal leading-none'
+              ? 'font-normal leading-none'
               : isHighContrast
-                ? size === 'sm'
-                  ? 'text-xs sm:text-sm font-extrabold'
-                  : 'text-sm sm:text-base font-extrabold'
-                : size === 'sm'
-                  ? 'text-xs sm:text-sm font-bold'
-                  : 'text-xs sm:text-base font-bold'
+                ? 'font-extrabold leading-none'
+                : 'font-bold leading-none'
           }
         >
           {card.rank}
         </span>
-        <SuitEmblem
-          suit={card.suit}
-          appearance={appearance}
-          className={size === 'sm' ? 'w-2.5 h-2.5 sm:w-3 sm:h-3 mt-0.5' : 'w-3 h-3 sm:w-3.5 sm:h-3.5 mt-0.5'}
-        />
+        <span style={fluidCornerEmblemStyle} className="inline-flex items-center justify-center mt-0.5">
+          <SuitEmblem
+            suit={card.suit}
+            appearance={appearance}
+            className={
+              isFluidSize
+                ? 'w-full h-full'
+                : size === 'sm'
+                  ? 'w-2.5 h-2.5 sm:w-3 sm:h-3'
+                  : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
+            }
+          />
+        </span>
       </div>
     </button>
   );

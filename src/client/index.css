@@ -33,6 +33,22 @@
     0 14px 36px rgba(120, 92, 60, 0.14);
 }
 
+.kaiser-tabletop {
+  container-type: size;
+  --trick-w: clamp(66px, min(14.5cqw, 15.2cqh), 130px);
+  --trick-h: calc(var(--trick-w) * 1.42);
+  --fan-w: clamp(66px, min(18.5cqw, 16.5cqh), 142px);
+  --fan-h: calc(var(--fan-w) * 1.42);
+  --fan-overlap: calc(var(--fan-w) * -0.42);
+}
+
+@media (min-width: 640px) {
+  .kaiser-tabletop {
+    --fan-w: clamp(72px, min(16.4cqw, 17.2cqh), 142px);
+    --fan-overlap: calc(var(--fan-w) * -0.35);
+  }
+}
+
 .card-shadow {
   box-shadow:
     0 4px 12px rgba(41, 37, 36, 0.16),

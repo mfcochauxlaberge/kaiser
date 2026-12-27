@@ -845,10 +845,10 @@ export const GameTable: React.FC<GameTableProps> = ({
       )}
 
       {/* Main Layout: Cozy Tabletop + Right Sidebar (Pointages & Levées) */}
-      <div className="flex-1 max-w-[1440px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
+      <div className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
         <div className="flex flex-col gap-2.5 min-w-0">
-          {/* Friendly Tabletop Container — fixed-height Top & Bottom slots keep East/West & center cards 100% stationary! */}
-          <div className="relative h-[580px] sm:h-[680px] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
+          {/* Friendly Tabletop Container — scales cleanly with window size while keeping East/West & center cards stationary */}
+          <div className="kaiser-tabletop relative h-[clamp(580px,calc(100dvh-135px),680px)] sm:h-[clamp(660px,calc(100dvh-135px),920px)] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
             {/* Floating Emojis Layer — starts near sender's name & drifts toward the center while fading out */}
             {floatingEmojis.length > 0 && (
               <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
@@ -929,11 +929,14 @@ export const GameTable: React.FC<GameTableProps> = ({
               >
                 {/* Top seat played card */}
                 {getTrickCardForSeat(topSeat) && (
-                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -mt-[54px] sm:-mt-[66px] z-10">
+                  <div
+                    style={{ marginTop: 'calc(var(--trick-h) * -0.56)' }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                  >
                     <div className="animate-card-in">
                       <PlayingCard
                         card={getTrickCardForSeat(topSeat)!}
-                        size="sm"
+                        size="trick"
                         highlighted={trickWinnerDuringPause === topSeat}
                         appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(topSeat)!.suit}
@@ -944,11 +947,14 @@ export const GameTable: React.FC<GameTableProps> = ({
 
                 {/* Bottom seat played card */}
                 {getTrickCardForSeat(bottomSeat) && (
-                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 mt-[54px] sm:mt-[66px] z-10">
+                  <div
+                    style={{ marginTop: 'calc(var(--trick-h) * 0.56)' }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                  >
                     <div className="animate-card-in">
                       <PlayingCard
                         card={getTrickCardForSeat(bottomSeat)!}
-                        size="sm"
+                        size="trick"
                         highlighted={trickWinnerDuringPause === bottomSeat}
                         appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(bottomSeat)!.suit}
@@ -957,13 +963,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </div>
                 )}
 
-                {/* Left (Ouest) played card — fixed offset from CENTER */}
+                {/* Left (Ouest) played card — proportional offset from CENTER */}
                 {getTrickCardForSeat(leftSeat) && (
-                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -ml-[58px] sm:-ml-[74px] z-10">
+                  <div
+                    style={{ marginLeft: 'calc(var(--trick-w) * -0.88)' }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                  >
                     <div className="animate-card-in">
                       <PlayingCard
                         card={getTrickCardForSeat(leftSeat)!}
-                        size="sm"
+                        size="trick"
                         highlighted={trickWinnerDuringPause === leftSeat}
                         appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(leftSeat)!.suit}
@@ -972,13 +981,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </div>
                 )}
 
-                {/* Right (Est) played card — fixed offset from CENTER */}
+                {/* Right (Est) played card — proportional offset from CENTER */}
                 {getTrickCardForSeat(rightSeat) && (
-                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ml-[58px] sm:ml-[74px] z-10">
+                  <div
+                    style={{ marginLeft: 'calc(var(--trick-w) * 0.88)' }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                  >
                     <div className="animate-card-in">
                       <PlayingCard
                         card={getTrickCardForSeat(rightSeat)!}
-                        size="sm"
+                        size="trick"
                         highlighted={trickWinnerDuringPause === rightSeat}
                         appearance={state.appearance}
                         isTrump={state.trumpSuit === getTrickCardForSeat(rightSeat)!.suit}
@@ -1136,10 +1148,15 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           </div>
 
-          {/* FIXED BOTTOM SLOT (Turn prompt + Fanned hand + Bottom player badge — NEVER changes height!) */}
+          {/* FIXED BOTTOM SLOT (Turn prompt + Fanned hand + Bottom player badge — scales proportionally with tabletop) */}
           <div
+            style={
+              state.isSpectator
+                ? undefined
+                : { height: 'calc(var(--fan-h) + 86px)' }
+            }
             className={`${
-              state.isSpectator ? 'h-11' : 'h-[174px] sm:h-[214px]'
+              state.isSpectator ? 'h-11' : ''
             } shrink-0 flex flex-col items-center justify-end gap-1.5 z-10`}
           >
             {!state.isSpectator && (
@@ -1171,8 +1188,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                   )}
                 </div>
 
-                {/* Fixed-height fanned hand slot directly ON the tabletop */}
-                <div className="h-[100px] sm:h-[134px] flex items-end justify-center pb-1.5 px-2 max-w-full overflow-visible">
+                {/* Proportional fanned hand slot directly ON the tabletop */}
+                <div
+                  style={{ height: 'calc(var(--fan-h) + 18px)' }}
+                  className="flex items-end justify-center pb-1.5 px-2 max-w-full overflow-visible"
+                >
                   {state.myHand.map((card, idx) => {
                     const total = state.myHand.length;
                     const mid = (total - 1) / 2;
@@ -1190,11 +1210,10 @@ export const GameTable: React.FC<GameTableProps> = ({
                         style={{
                           transform: `translateY(${arcY}px) rotate(${angleDeg}deg)`,
                           transformOrigin: 'bottom center',
+                          marginLeft: idx === 0 ? 0 : 'var(--fan-overlap)',
                           zIndex: idx + 1,
                         }}
-                        className={`${
-                          idx === 0 ? '' : '-ml-[22px] sm:-ml-6'
-                        } transition-transform duration-150 ${
+                        className={`transition-transform duration-150 ${
                           isLegal ? 'hover:-translate-y-5 hover:z-40' : ''
                         }`}
                       >
