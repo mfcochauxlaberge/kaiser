@@ -170,6 +170,11 @@ export const GameTable: React.FC<GameTableProps> = ({
     return found?.card ?? null;
   };
 
+  const getTrickZIndex = (seatIdx: SeatIndex) => {
+    const idx = state.currentTrick.findIndex((t) => t.seat === seatIdx);
+    return idx >= 0 ? 10 + idx : 10;
+  };
+
   const trickWinnerDuringPause =
     state.phase === 'trick_end' && state.lastTrick ? state.lastTrick.winnerSeat : null;
 
@@ -930,8 +935,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Top seat played card */}
                 {getTrickCardForSeat(topSeat) && (
                   <div
-                    style={{ marginTop: 'calc(var(--trick-offset-y) * -1)' }}
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                    style={{
+                      marginTop: 'calc(var(--trick-offset-y) * -1)',
+                      zIndex: getTrickZIndex(topSeat),
+                    }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
                   >
                     <div className="animate-card-in">
                       <PlayingCard
@@ -948,8 +956,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Bottom seat played card */}
                 {getTrickCardForSeat(bottomSeat) && (
                   <div
-                    style={{ marginTop: 'var(--trick-offset-y)' }}
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                    style={{
+                      marginTop: 'var(--trick-offset-y)',
+                      zIndex: getTrickZIndex(bottomSeat),
+                    }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
                   >
                     <div className="animate-card-in">
                       <PlayingCard
@@ -966,8 +977,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Left (Ouest) played card — proportional offset from CENTER */}
                 {getTrickCardForSeat(leftSeat) && (
                   <div
-                    style={{ marginLeft: 'calc(var(--trick-offset-x) * -1)' }}
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                    style={{
+                      marginLeft: 'calc(var(--trick-offset-x) * -1)',
+                      zIndex: getTrickZIndex(leftSeat),
+                    }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
                   >
                     <div className="animate-card-in">
                       <PlayingCard
@@ -984,8 +998,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Right (Est) played card — proportional offset from CENTER */}
                 {getTrickCardForSeat(rightSeat) && (
                   <div
-                    style={{ marginLeft: 'var(--trick-offset-x)' }}
-                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
+                    style={{
+                      marginLeft: 'var(--trick-offset-x)',
+                      zIndex: getTrickZIndex(rightSeat),
+                    }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
                   >
                     <div className="animate-card-in">
                       <PlayingCard
