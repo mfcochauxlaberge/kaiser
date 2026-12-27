@@ -750,82 +750,88 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   return (
     <div className="min-h-screen friendly-bg text-stone-800 flex flex-col">
-      {/* Top HUD Bar */}
+      {/* Top HUD Bar — compact single-row layout on mobile so the full tabletop fits without scrolling */}
       <header className="shrink-0 border-b border-stone-200/90 bg-white/90 backdrop-blur-md sticky top-0 z-30 [transform:translateZ(0)]">
-        <div className="max-w-[1440px] mx-auto px-2.5 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Back + Invite Code/Link */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="max-w-[1600px] mx-auto px-2 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
+          {/* Left: Back + Code (or Practice cancel) */}
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={onLeavePage}
-              className="rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-2 text-stone-600 hover:text-stone-900 transition cursor-pointer"
+              className="rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-1.5 sm:p-2 text-stone-600 hover:text-stone-900 transition cursor-pointer"
               title="Retour à l'accueil"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
 
             {state.mode === 'practice' ? (
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-xl bg-sky-50 border border-sky-200 px-2.5 py-1.5 text-[11px] font-extrabold text-sky-800">
+              <div className="flex items-center gap-1">
+                <span
+                  title="Mode pratique (sans Elo)"
+                  className="inline-flex items-center gap-1 rounded-xl bg-sky-50 border border-sky-200 px-2 py-1 sm:px-2.5 sm:py-1.5 text-[11px] font-extrabold text-sky-800"
+                >
                   <GraduationCap className="w-3.5 h-3.5" />
-                  <span>Pratique</span>
-                  <span className="hidden sm:inline font-semibold text-sky-600">· Sans Elo</span>
+                  <span className="hidden sm:inline">Pratique</span>
+                  <span className="hidden md:inline font-semibold text-sky-600">· Sans Elo</span>
                 </span>
                 {state.status === 'playing' && !state.isSpectator && (
                   <button
                     type="button"
                     onClick={() => onSend({ type: 'cancel_practice' })}
-                    className="inline-flex items-center gap-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2 py-1 sm:px-2.5 sm:py-1.5 text-[11px] font-bold text-rose-700 transition cursor-pointer"
                     title="Annuler cette partie pratique"
                   >
                     <X className="w-3.5 h-3.5" />
-                    <span>Annuler</span>
+                    <span className="hidden sm:inline">Annuler</span>
                   </button>
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-1 rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-1.5">
-                <span className="font-mono text-xs sm:text-sm font-extrabold text-teal-800 tracking-wider">
-                  {state.code}
-                </span>
+              <div className="flex items-center gap-1 rounded-xl bg-stone-50 border border-stone-200 px-2 py-1 sm:px-2.5 sm:py-1.5">
                 <button
                   type="button"
                   onClick={copyCode}
                   title="Copier le code"
-                  className="p-1 rounded hover:bg-stone-200/70 text-stone-500 cursor-pointer"
+                  className="inline-flex items-center gap-1 font-mono text-[11px] sm:text-sm font-extrabold text-teal-800 tracking-wider cursor-pointer"
                 >
+                  <span>{state.code}</span>
                   {copiedCode ? (
-                    <Check className="w-3.5 h-3.5 text-teal-600" />
+                    <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-teal-600" />
                   ) : (
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-stone-400" />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={copyLink}
                   title="Copier le lien d'invitation"
-                  className="flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 px-2 py-1 text-[11px] font-bold text-teal-800 transition cursor-pointer"
+                  className="hidden sm:flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-800 transition cursor-pointer"
                 >
                   {copiedLink ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
-                  <span className="hidden sm:inline">{copiedLink ? 'Copié' : 'Inviter'}</span>
+                  <span>{copiedLink ? 'Copié' : 'Inviter'}</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Center: Mode + Trump & Scoreboard */}
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+          {/* Center: Trump/Bid & Scoreboard */}
+          <div className="flex items-center gap-1 sm:gap-2.5 min-w-0">
             {state.mode === 'competitive' && (
-              <div className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 text-[11px] font-extrabold text-indigo-800">
+              <div className="hidden md:inline-flex items-center gap-1 rounded-xl bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 text-[11px] font-extrabold text-indigo-800">
                 <Swords className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Compétition</span>
+                <span>Compétition</span>
               </div>
             )}
-            {/* Atout Pill */}
-            <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-2.5 py-1.5">
-              <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-stone-500 font-bold">
-                Atout :
-              </span>
+
+            {/* Compact Trump & Bid Pill (no "Atout :" prefix) */}
+            <div
+              title={
+                state.trumpSuit
+                  ? `Atout : ${SUIT_NAMES_FR[state.trumpSuit]}${state.highestBid ? ` · Mise ${state.highestBid.amount}` : ''}`
+                  : 'Atout défini par la 1re carte'
+              }
+              className="flex items-center gap-1 sm:gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-2 py-1 sm:px-2.5 sm:py-1.5 shrink-0"
+            >
               {state.trumpSuit ? (
                 <span
                   style={{ color: trumpColor }}
@@ -836,44 +842,42 @@ export const GameTable: React.FC<GameTableProps> = ({
                     appearance={state.appearance}
                     className="w-4 h-4"
                   />
-                  {SUIT_NAMES_FR[state.trumpSuit]}
+                  <span className="hidden sm:inline">{SUIT_NAMES_FR[state.trumpSuit]}</span>
                 </span>
               ) : state.phase === 'bidding' ? (
-                <span className="text-xs text-stone-500 italic">Enchères...</span>
+                <span className="text-[11px] sm:text-xs text-stone-500 italic">Enchères</span>
               ) : (
-                <span className="text-xs font-bold text-amber-800">1re carte</span>
+                <span className="text-[11px] sm:text-xs font-bold text-amber-800">1re carte</span>
               )}
               {state.highestBid && state.phase !== 'bidding' && (
-                <span className="text-[11px] text-stone-500 border-l border-amber-200 pl-1.5">
-                  Mise <strong className="text-stone-900">{state.highestBid.amount}</strong>
+                <span className="text-[11px] text-stone-500 border-l border-amber-200 pl-1 sm:pl-1.5">
+                  <span className="hidden sm:inline">Mise </span>
+                  <strong className="text-stone-900">{state.highestBid.amount}</strong>
                 </span>
               )}
             </div>
 
-            {/* Team Scores */}
-            <div className="flex items-center gap-2 rounded-xl bg-stone-50 border border-stone-200 px-2.5 sm:px-3 py-1.5">
+            {/* Compact Team Scores (no "/ 40 /") */}
+            <div
+              title={`${primaryTeamLabel} : ${state.scores[primaryTeam]} — ${otherTeamLabel} : ${state.scores[otherTeam]} (objectif ${TARGET_SCORE})`}
+              className="flex items-center gap-1.5 sm:gap-2 rounded-xl bg-stone-50 border border-stone-200 px-2 py-1 sm:px-3 sm:py-1.5 shrink-0"
+            >
               <div className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-teal-600" />
                 <span className="hidden sm:inline text-[11px] text-stone-500 font-semibold">
                   {primaryTeamLabel}
                 </span>
-                <span className="sm:hidden text-[10px] text-stone-500 font-semibold">
-                  {primaryTeamShort}
-                </span>
-                <span className="font-mono text-sm sm:text-base font-extrabold text-teal-700">
+                <span className="font-mono text-xs sm:text-base font-extrabold text-teal-700">
                   {state.scores[primaryTeam]}
                 </span>
               </div>
-              <span className="text-stone-400 text-[11px]">/ {TARGET_SCORE} /</span>
+              <span className="text-stone-300 text-xs font-bold">–</span>
               <div className="flex items-center gap-1">
-                <span className="font-mono text-sm sm:text-base font-extrabold text-indigo-700">
+                <span className="font-mono text-xs sm:text-base font-extrabold text-indigo-700">
                   {state.scores[otherTeam]}
                 </span>
                 <span className="hidden sm:inline text-[11px] text-stone-500 font-semibold">
                   {otherTeamLabel}
-                </span>
-                <span className="sm:hidden text-[10px] text-stone-500 font-semibold">
-                  {otherTeamShort}
                 </span>
                 <span className="w-2 h-2 rounded-full bg-indigo-600" />
               </div>
@@ -881,29 +885,29 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
 
           {/* Right: Mobile drawers (Scores + Trick History) + Rules */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setMobileDrawerTab('scores')}
-              className="lg:hidden flex items-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 cursor-pointer"
+              className="lg:hidden flex items-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-bold text-stone-700 cursor-pointer"
               title="Pointages des rondes"
             >
-              <ListOrdered className="w-3.5 h-3.5 text-teal-600" />
-              <span className="hidden xs:inline">Points</span>
+              <ListOrdered className="w-4 h-4 text-teal-600" />
+              <span className="hidden sm:inline">Points</span>
             </button>
             <button
               type="button"
               onClick={() => setMobileDrawerTab('tricks')}
-              className="lg:hidden flex items-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 cursor-pointer"
+              className="lg:hidden flex items-center gap-1 rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-bold text-stone-700 cursor-pointer"
               title="Historique des levées"
             >
-              <History className="w-3.5 h-3.5 text-amber-600" />
-              <span>Levées</span>
+              <History className="w-4 h-4 text-amber-600" />
+              <span className="hidden sm:inline">Levées</span>
             </button>
             <button
               type="button"
               onClick={onOpenRules}
-              className="rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-2 text-stone-600 hover:text-stone-900 transition cursor-pointer"
+              className="rounded-xl bg-stone-100 hover:bg-stone-200 border border-stone-200 p-1.5 sm:p-2 text-stone-600 hover:text-stone-900 transition cursor-pointer"
               title="Règles du jeu"
             >
               <BookOpen className="w-4 h-4 text-teal-600" />
