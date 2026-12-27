@@ -17,6 +17,32 @@ const TRUMP_TINT_GRADIENT: Record<Suit, string> = {
   EN: 'linear-gradient(145deg, #fafcff 0%, #eff6ff 55%, #dbeafe 100%)',
 };
 
+const NEUTRAL_CARD_BORDER = '#c7b89c';
+
+// Opaque OKLCH-equalized borders (identical perceptual lightness L=0.67 & chroma C=0.072)
+// so red borders never optically flare or look thicker than green, brown, or blue.
+const TRUMP_BORDER_COLORS: Record<Suit, string> = {
+  FR: '#be847d',
+  RU: '#75a27e',
+  DE: '#b88a69',
+  EN: '#7f95c2',
+};
+
+// Opaque OKLCH-equalized inner hairline colors (L=0.79, C=0.050) across 0 and 1–7 cards
+const INNER_HAIRLINE_COLORS: Record<Suit, string> = {
+  FR: '#d9afa9',
+  RU: '#a5c4aa',
+  DE: '#d4b39c',
+  EN: '#abbbdc',
+};
+
+const TRUMP_FULLBLEED_WASH: Record<Suit, string> = {
+  FR: 'linear-gradient(145deg, rgba(254, 226, 226, 0.22) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(254, 202, 202, 0.22) 100%)',
+  RU: 'linear-gradient(145deg, rgba(220, 252, 231, 0.22) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(187, 247, 208, 0.22) 100%)',
+  DE: 'linear-gradient(145deg, rgba(242, 222, 197, 0.24) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(232, 204, 170, 0.24) 100%)',
+  EN: 'linear-gradient(145deg, rgba(219, 234, 254, 0.22) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(191, 219, 254, 0.22) 100%)',
+};
+
 interface PlayingCardProps {
   card: Card;
   size?: 'xs' | 'sm' | 'md' | 'fan';
@@ -51,7 +77,10 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
 }) => {
   const palette = SUIT_COLORS[card.suit];
   const cardBackground = isTrump ? TRUMP_TINT_GRADIENT[card.suit] : '#fdf8ec';
-  const cardBorder = isTrump ? `1.5px solid ${palette.main}66` : '1.5px solid #c7b89c';
+  const borderColor = isTrump ? TRUMP_BORDER_COLORS[card.suit] : NEUTRAL_CARD_BORDER;
+  const cardBorder = `1.5px solid ${borderColor}`;
+  const miniCardBorder = `1px solid ${borderColor}`;
+  const innerHairlineBorder = `1px solid ${INNER_HAIRLINE_COLORS[card.suit]}`;
   const isLeader = card.rank === '0';
   const isBonus = card.id === BONUS_CARD_ID; // Maréchal / Canadiens (+5)
   const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier / Bruins (-3)
@@ -97,8 +126,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       return (
         <div
           style={{
-            background: isFullBleedZero ? '#1d1915' : cardBackground,
-            border: `1.5px solid ${palette.main}`,
+            background: cardBackground,
+            backgroundClip: 'padding-box',
+            border: miniCardBorder,
             ...style,
           }}
           title={tooltip}
@@ -130,7 +160,8 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       <div
         style={{
           background: cardBackground,
-          border: isTrump ? `1px solid ${palette.main}99` : '1px solid #c7b89c',
+          backgroundClip: 'padding-box',
+          border: miniCardBorder,
           color: palette.dark,
           fontFamily: numberFontFamily,
           ...style,
@@ -174,11 +205,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         onClick={playable ? onClick : undefined}
         title={tooltip}
         style={{
-          background: isFullBleedZero ? '#1d1915' : cardBackground,
-          border: `2px solid ${palette.main}`,
-          ...(isFullBleedZero && isTrump
-            ? { boxShadow: `0 0 0 2px ${palette.main}88, 0 6px 14px rgba(0,0,0,0.22)` }
-            : {}),
+          background: cardBackground,
+          backgroundClip: 'padding-box',
+          border: cardBorder,
           ...style,
         }}
         className={`relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
@@ -191,9 +220,19 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
               draggable={false}
               className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
             />
+            {isTrump && (
+              <div
+                className="absolute inset-0 pointer-events-none z-10"
+                style={{ background: TRUMP_FULLBLEED_WASH[card.suit] }}
+              />
+            )}
             <div
-              className="absolute inset-0 rounded-[inherit] pointer-events-none z-10"
-              style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.28)' }}
+              className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none z-10"
+              style={{
+                border: isTrump
+                  ? '1px solid rgba(255, 250, 240, 0.78)'
+                  : '1px solid rgba(253, 248, 236, 0.48)',
+              }}
             />
           </>
         ) : (
@@ -201,7 +240,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
             {/* Delicate inner vintage hairline border */}
             <div
               className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none z-10"
-              style={{ border: `1px solid ${palette.main}66` }}
+              style={{ border: innerHairlineBorder }}
             />
             {/* Transparent hand-drawn portrait */}
             <img
@@ -227,6 +266,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       title={tooltip}
       style={{
         background: cardBackground,
+        backgroundClip: 'padding-box',
         border: cardBorder,
         color: palette.dark,
         fontFamily: numberFontFamily,
@@ -237,7 +277,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       {/* Inner vintage hairline frame */}
       <div
         className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none"
-        style={{ border: `1px solid ${palette.main}55` }}
+        style={{ border: innerHairlineBorder }}
       />
 
       {/* Top-left index */}
