@@ -577,7 +577,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       className="w-full rounded-2xl bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-500 hover:to-cyan-500 disabled:opacity-50 text-white font-extrabold py-3.5 px-4 shadow-md shadow-sky-600/20 transition flex items-center justify-center gap-2 cursor-pointer text-sm"
                     >
                       <GraduationCap className="w-4 h-4 shrink-0" />
-                      <span>{practiceStarting ? 'Démarrage...' : 'Mode Pratique'}</span>
+                      <span>{practiceStarting ? 'Démarrage...' : 'Mode pratique'}</span>
                     </button>
                     <button
                       type="button"

@@ -345,7 +345,7 @@ export class GameRoom extends DurableObject<Env> {
         readyForNextRoundSeats: [],
         lastActionText:
           roomMode === 'practice'
-            ? 'Mode Pratique (sans Elo) — bonne pratique !'
+            ? 'Mode pratique (sans Elo) — bonne pratique !'
             : 'Partie compétitive trouvée — bonne chance !',
         claimedBySeat: null,
         claimedPile: [],
