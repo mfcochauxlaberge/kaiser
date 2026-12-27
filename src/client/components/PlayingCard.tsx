@@ -55,10 +55,13 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   const isLeader = card.rank === '0';
   const isBonus = card.id === BONUS_CARD_ID; // Maréchal / Canadiens (+5)
   const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier / Bruins (-3)
+  const isFullBleedZero = isLeader && appearance === 'elements';
   const portraitSrc =
     appearance === 'hockey'
       ? `/hockey/${card.suit.toLowerCase()}.png`
-      : `/portraits/${card.suit.toLowerCase()}.png`;
+      : appearance === 'elements'
+        ? `/elements/zero_${card.suit.toLowerCase()}.jpg`
+        : `/portraits/${card.suit.toLowerCase()}.png`;
 
   const tooltip = isBonus
     ? `${formatCardLabelFr(card, appearance)} : +5 points`
@@ -80,7 +83,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       return (
         <div
           style={{
-            background: cardBackground,
+            background: isFullBleedZero ? '#1d1915' : cardBackground,
             border: `1.5px solid ${palette.main}`,
             ...style,
           }}
@@ -90,7 +93,11 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           <img
             src={portraitSrc}
             alt={tooltip}
-            className="w-[88%] h-[88%] object-contain pointer-events-none"
+            className={
+              isFullBleedZero
+                ? 'w-full h-full object-cover pointer-events-none'
+                : 'w-[88%] h-[88%] object-contain pointer-events-none'
+            }
           />
           {(isBonus || isPenalty) && (
             <span
@@ -138,7 +145,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       </div>
     ) : null;
 
-  // Card "0": Pure hand-drawn Head-of-State portrait, NO corner logos, NO "0" digit!
+  // Card "0": Pure hand-drawn portrait / logo / full-bleed artwork, NO corner logos, NO "0" digit!
   if (isLeader) {
     return (
       <button
@@ -148,24 +155,44 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         onClick={playable ? onClick : undefined}
         title={tooltip}
         style={{
-          background: cardBackground,
+          background: isFullBleedZero ? '#1d1915' : cardBackground,
           border: `2px solid ${palette.main}`,
+          ...(isFullBleedZero && isTrump
+            ? { boxShadow: `0 0 0 2px ${palette.main}88, 0 6px 14px rgba(0,0,0,0.22)` }
+            : {}),
           ...style,
         }}
         className={`relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
       >
-        {/* Delicate inner vintage hairline border */}
-        <div
-          className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none z-10"
-          style={{ border: `1px solid ${palette.main}66` }}
-        />
-        {/* Transparent hand-drawn portrait */}
-        <img
-          src={portraitSrc}
-          alt={tooltip}
-          draggable={false}
-          className="absolute inset-1.5 sm:inset-2 w-[calc(100%-12px)] sm:w-[calc(100%-16px)] h-[calc(100%-12px)] sm:h-[calc(100%-16px)] object-contain object-center pointer-events-none"
-        />
+        {isFullBleedZero ? (
+          <>
+            <img
+              src={portraitSrc}
+              alt={tooltip}
+              draggable={false}
+              className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
+            />
+            <div
+              className="absolute inset-0 rounded-[inherit] pointer-events-none z-10"
+              style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.28)' }}
+            />
+          </>
+        ) : (
+          <>
+            {/* Delicate inner vintage hairline border */}
+            <div
+              className="absolute inset-1 sm:inset-1.5 rounded-lg pointer-events-none z-10"
+              style={{ border: `1px solid ${palette.main}66` }}
+            />
+            {/* Transparent hand-drawn portrait */}
+            <img
+              src={portraitSrc}
+              alt={tooltip}
+              draggable={false}
+              className="absolute inset-1.5 sm:inset-2 w-[calc(100%-12px)] sm:w-[calc(100%-16px)] h-[calc(100%-12px)] sm:h-[calc(100%-16px)] object-contain object-center pointer-events-none"
+            />
+          </>
+        )}
         {badgeHtml}
       </button>
     );
@@ -218,7 +245,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           suit={card.suit}
           appearance={appearance}
           className={
-            appearance === 'hockey'
+            appearance === 'hockey' || appearance === 'elements'
               ? size === 'sm'
                 ? 'w-8 h-8 sm:w-9 sm:h-9'
                 : size === 'md'

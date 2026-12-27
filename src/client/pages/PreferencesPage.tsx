@@ -32,6 +32,11 @@ const APPEARANCE_OPTIONS: Array<{
     title: 'Hockey',
     subtitle: 'Logos dessinés à la main : Canadiens (+5), Maple Leafs, Bruins (-3) et Sénateurs.',
   },
+  {
+    id: 'elements',
+    title: 'Éléments',
+    subtitle: 'Dessins pleine carte : Sang (+5), Nature, Pollution (-3) et Ciel.',
+  },
 ];
 
 export const PreferencesPage: React.FC<PreferencesPageProps> = ({

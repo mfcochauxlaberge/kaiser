@@ -1,17 +1,18 @@
-import type {
-  AIModelSummary,
-  CardAppearance,
-  CompetitorProfile,
-  GameListItem,
-  GameMode,
-  GameStatus,
-  GlobalStats,
-  LeaderboardEntry,
-  ProfileEloPoint,
-  ProfileRecentGame,
-  SeatIndex,
-  StandoutPlayer,
-  TeamIndex,
+import {
+  type AIModelSummary,
+  type CardAppearance,
+  type CompetitorProfile,
+  type GameListItem,
+  type GameMode,
+  type GameStatus,
+  type GlobalStats,
+  type LeaderboardEntry,
+  normalizeCardAppearance,
+  type ProfileEloPoint,
+  type ProfileRecentGame,
+  type SeatIndex,
+  type StandoutPlayer,
+  type TeamIndex,
 } from '../shared/types';
 import {
   createSession,
@@ -207,7 +208,7 @@ export default {
           return json({ error: 'Connexion requise.' }, 401);
         }
         const body = (await request.json().catch(() => ({}))) as { appearance?: string };
-        const appearance: CardAppearance = body.appearance === 'hockey' ? 'hockey' : 'classic';
+        const appearance: CardAppearance = normalizeCardAppearance(body.appearance);
         await env.DB.prepare('UPDATE users SET appearance = ? WHERE id = ?')
           .bind(appearance, user.id)
           .run();
@@ -870,7 +871,7 @@ export default {
         }
 
         const now = Date.now();
-        const gameAppearance: CardAppearance = user.appearance === 'hockey' ? 'hockey' : 'classic';
+        const gameAppearance: CardAppearance = normalizeCardAppearance(user.appearance);
         await env.DB.prepare(
           `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, last_activity_at)
            VALUES (?, ?, 'competitive', 'waiting', 1, ?, ?, ?, ?)`

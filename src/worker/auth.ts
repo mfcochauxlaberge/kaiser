@@ -1,4 +1,4 @@
-import type { UserProfile } from '../shared/types';
+import { normalizeCardAppearance, type UserProfile } from '../shared/types';
 import type { Env } from './env';
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
@@ -92,7 +92,7 @@ export function mapUserRow(row: Record<string, unknown>): UserProfile {
     totalPoints: Number(row.total_points ?? 0),
     bidsWon: Number(row.bids_won ?? 0),
     bidsMade: Number(row.bids_made ?? 0),
-    appearance: row.appearance === 'hockey' ? 'hockey' : 'classic',
+    appearance: normalizeCardAppearance(row.appearance),
     createdAt: Number(row.created_at ?? 0),
   };
 }

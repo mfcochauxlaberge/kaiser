@@ -15,7 +15,13 @@ export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
 export type GameStatus = 'waiting' | 'playing' | 'finished';
 export type GameMode = 'casual' | 'competitive';
-export type CardAppearance = 'classic' | 'hockey';
+export type CardAppearance = 'classic' | 'hockey' | 'elements';
+
+export function normalizeCardAppearance(value: unknown): CardAppearance {
+  if (value === 'hockey') return 'hockey';
+  if (value === 'elements') return 'elements';
+  return 'classic';
+}
 
 export type RoundPhase =
   | 'bidding'
@@ -395,12 +401,25 @@ export const SEAT_LABELS_FR: Record<SeatIndex, string> = {
   3: 'Est (Équipe B)',
 };
 
+export const ELEMENTS_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Sang',
+  RU: 'Nature',
+  DE: 'Pollution',
+  EN: 'Ciel',
+};
+
 export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'classic'): string {
   if (appearance === 'hockey') {
     if (card.rank === '0') {
       return `${HOCKEY_TEAM_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
     }
     return `${card.rank} ${HOCKEY_TEAM_NAMES_FR[card.suit]}`;
+  }
+  if (appearance === 'elements') {
+    if (card.rank === '0') {
+      return `${ELEMENTS_SUIT_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
+    }
+    return `${card.rank} ${ELEMENTS_SUIT_NAMES_FR[card.suit]}`;
   }
   if (card.rank === '0') {
     return `${LEADER_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;

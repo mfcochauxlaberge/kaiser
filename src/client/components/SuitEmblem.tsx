@@ -14,10 +14,11 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
   className = 'w-4 h-4',
   colorOverride,
 }) => {
-  if (appearance === 'hockey') {
+  if (appearance === 'hockey' || appearance === 'elements') {
+    const folder = appearance === 'hockey' ? 'hockey' : 'elements';
     return (
       <img
-        src={`/hockey/${suit.toLowerCase()}.png`}
+        src={`/${folder}/${suit.toLowerCase()}.png`}
         alt=""
         draggable={false}
         aria-hidden="true"
