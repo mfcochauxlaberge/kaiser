@@ -102,6 +102,7 @@ interface InternalRoomState {
   claimedPile: ClaimedPileCard[];
   pendingAlarmKind:
     | 'bot_turn'
+    | 'auto_last_card'
     | 'human_timeout'
     | 'trick_end'
     | 'claim_end'
@@ -642,6 +643,16 @@ export class GameRoom extends DurableObject<Env> {
 
     if (kind === 'round_end') {
       await this.startNextRound();
+      return;
+    }
+
+    if (kind === 'auto_last_card') {
+      const seat = room.turnSeat;
+      if (seat === null || room.phase !== 'playing') return;
+      const hand = room.hands[seat];
+      if (hand.length === 1) {
+        await this.applyPlayCard(seat, hand[0].id, false);
+      }
       return;
     }
 
@@ -1263,7 +1274,8 @@ export class GameRoom extends DurableObject<Env> {
     room.turnDeadline = null;
     room.lastActionText = `${winnerName} remporte la levée #${room.trickNumber} !`;
 
-    const pauseAt = Date.now() + 1900;
+    const pauseMs = room.trickNumber === 8 ? 1200 : 1900;
+    const pauseAt = Date.now() + pauseMs;
     room.pendingAlarmKind = 'trick_end';
     room.pendingAlarmAt = pauseAt;
     await this.ctx.storage.setAlarm(pauseAt);
@@ -1497,6 +1509,20 @@ export class GameRoom extends DurableObject<Env> {
     const now = Date.now();
     const timeoutMs =
       room.mode === 'competitive' ? COMPETITIVE_TURN_TIMEOUT_MS : TURN_TIMEOUT_MS;
+
+    const isLastTrick =
+      room.phase === 'playing' &&
+      room.trickNumber === 8 &&
+      room.hands[room.turnSeat].length === 1;
+
+    if (isLastTrick) {
+      const delay = 350;
+      room.turnDeadline = null;
+      room.pendingAlarmKind = 'auto_last_card';
+      room.pendingAlarmAt = now + delay;
+      await this.ctx.storage.setAlarm(now + delay);
+      return;
+    }
 
     if (seatInfo.isBot) {
       const delay = 850;
