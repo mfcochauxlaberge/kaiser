@@ -1925,6 +1925,10 @@ export class GameRoom extends DurableObject<Env> {
         }));
 
         for (const r of seatResults) {
+          room.seats[r.seat].elo = r.eloAfter;
+        }
+
+        for (const r of seatResults) {
           stmts.push(
             this.env.DB.prepare(
               `INSERT INTO elo_history (game_id, entity_type, entity_id, entity_name, seat, elo_before, elo_after, delta, created_at)

@@ -25,6 +25,7 @@ import {
   SEAT_LABELS_FR,
 } from '../../shared/types';
 import { apiGetModels } from '../api';
+import { RankBadge } from '../components/RankBadge';
 import { SuitEmblem } from '../components/SuitEmblem';
 
 interface WaitingLobbyProps {
@@ -172,9 +173,12 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
                           : 'Joueur'}
                   </span>
                   {seat.elo !== null && (
-                    <span className="font-mono font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded text-[10px]">
-                      {seat.elo} Elo
-                    </span>
+                    <>
+                      <RankBadge elo={seat.elo} size="xs" />
+                      <span className="font-mono font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded text-[10px]">
+                        {seat.elo} Elo
+                      </span>
+                    </>
                   )}
                 </div>
               </div>
