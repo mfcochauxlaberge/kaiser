@@ -57,6 +57,23 @@ export async function apiUpdatePreferences(prefs: {
   });
 }
 
+export async function apiUpdateUsername(username: string): Promise<{ user: UserProfile }> {
+  return apiFetch('/api/preferences/username', {
+    method: 'PATCH',
+    body: JSON.stringify({ username }),
+  });
+}
+
+export async function apiUpdatePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ ok: boolean }> {
+  return apiFetch('/api/preferences/password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
 export async function apiLogin(
   username: string,
   password: string

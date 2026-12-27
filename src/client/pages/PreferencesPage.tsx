@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Check, Loader2, Palette, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  KeyRound,
+  Loader2,
+  Palette,
+  SlidersHorizontal,
+  User,
+} from 'lucide-react';
 import type { Card, CardAppearance, UserProfile } from '../../shared/types';
-import { apiUpdatePreferences } from '../api';
+import { apiUpdatePassword, apiUpdatePreferences, apiUpdateUsername } from '../api';
 import { PlayingCard } from '../components/PlayingCard';
 
 interface PreferencesPageProps {
@@ -50,15 +58,29 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
   onBack,
 }) => {
   const [selected, setSelected] = useState<CardAppearance>(user.appearance ?? 'classic');
-  const [saving, setSaving] = useState(false);
+  const [savingAppearance, setSavingAppearance] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [appearanceError, setAppearanceError] = useState<string | null>(null);
+
+  // Username change state
+  const [usernameInput, setUsernameInput] = useState(user.username);
+  const [savingUsername, setSavingUsername] = useState(false);
+  const [usernameError, setUsernameError] = useState<string | null>(null);
+  const [usernameSuccess, setUsernameSuccess] = useState<string | null>(null);
+
+  // Password change state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
 
   const handleSelectAppearance = async (appearance: CardAppearance) => {
-    if (saving || appearance === selected) return;
+    if (savingAppearance || appearance === selected) return;
     setSelected(appearance);
-    setSaving(true);
-    setError(null);
+    setSavingAppearance(true);
+    setAppearanceError(null);
     setSavedNotice(null);
     try {
       const res = await apiUpdatePreferences({ appearance });
@@ -66,10 +88,70 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
       setSavedNotice('Apparence enregistrée !');
       window.setTimeout(() => setSavedNotice(null), 3000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible d'enregistrer les préférences.");
+      setAppearanceError(
+        err instanceof Error ? err.message : "Impossible d'enregistrer les préférences."
+      );
       setSelected(user.appearance ?? 'classic');
     } finally {
-      setSaving(false);
+      setSavingAppearance(false);
+    }
+  };
+
+  const handleUsernameSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = usernameInput.trim();
+    if (savingUsername || !trimmed || trimmed === user.username) return;
+    setSavingUsername(true);
+    setUsernameError(null);
+    setUsernameSuccess(null);
+    try {
+      const res = await apiUpdateUsername(trimmed);
+      onUserUpdated(res.user);
+      setUsernameInput(res.user.username);
+      setUsernameSuccess("Nom d'utilisateur mis à jour !");
+      window.setTimeout(() => setUsernameSuccess(null), 3500);
+    } catch (err) {
+      setUsernameError(
+        err instanceof Error ? err.message : "Impossible de modifier le nom d'utilisateur."
+      );
+    } finally {
+      setSavingUsername(false);
+    }
+  };
+
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingPassword) return;
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordError('Veuillez remplir tous les champs.');
+      return;
+    }
+    if (newPassword.length < 4) {
+      setPasswordError('Le nouveau mot de passe doit contenir au moins 4 caractères.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Les nouveaux mots de passe ne correspondent pas.');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await apiUpdatePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordSuccess('Mot de passe modifié avec succès !');
+      window.setTimeout(() => setPasswordSuccess(null), 4000);
+    } catch (err) {
+      setPasswordError(
+        err instanceof Error ? err.message : 'Impossible de modifier le mot de passe.'
+      );
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -93,7 +175,7 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
               {savedNotice}
             </span>
           )}
-          {saving && (
+          {savingAppearance && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 border border-stone-200 px-3 py-1 text-xs font-semibold text-stone-600">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Enregistrement…
@@ -101,8 +183,8 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
           )}
         </div>
 
-        {/* Page Title */}
-        <div className="rounded-3xl bg-white/95 border border-stone-200/90 p-6 sm:p-8 shadow-lg shadow-stone-300/25 space-y-6">
+        {/* Main Card */}
+        <div className="rounded-3xl bg-white/95 border border-stone-200/90 p-6 sm:p-8 shadow-lg shadow-stone-300/25 space-y-8">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
               <SlidersHorizontal className="w-6 h-6" />
@@ -112,19 +194,13 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                 Préférences
               </h1>
               <p className="text-sm text-stone-500">
-                Personnalisez vos paramètres de jeu, {user.username}.
+                Personnalisez vos paramètres de jeu et votre compte, {user.username}.
               </p>
             </div>
           </div>
 
-          {error && (
-            <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
-              {error}
-            </div>
-          )}
-
           {/* Section: Apparence */}
-          <section className="space-y-4 pt-2 border-t border-stone-100">
+          <section className="space-y-4 pt-4 border-t border-stone-100">
             <div>
               <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
                 <Palette className="w-5 h-5 text-teal-600" />
@@ -136,6 +212,12 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
               </p>
             </div>
 
+            {appearanceError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
+                {appearanceError}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {APPEARANCE_OPTIONS.map((opt) => {
                 const isActive = selected === opt.id;
@@ -143,7 +225,7 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                   <button
                     key={opt.id}
                     type="button"
-                    disabled={saving}
+                    disabled={savingAppearance}
                     onClick={() => handleSelectAppearance(opt.id)}
                     className={`rounded-3xl border-2 p-5 text-left transition flex flex-col justify-between gap-4 cursor-pointer ${
                       isActive
@@ -193,6 +275,157 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                 );
               })}
             </div>
+          </section>
+
+          {/* Section: Nom d'utilisateur */}
+          <section className="space-y-4 pt-6 border-t border-stone-100">
+            <div>
+              <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
+                <User className="w-5 h-5 text-teal-600" />
+                Nom d&apos;utilisateur
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                Ce nom est affiché dans les salons, les parties et le classement Elo (3 à 24
+                caractères).
+              </p>
+            </div>
+
+            {usernameError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
+                {usernameError}
+              </div>
+            )}
+            {usernameSuccess && (
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800 flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0" />
+                {usernameSuccess}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleUsernameSubmit}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 max-w-xl"
+            >
+              <input
+                type="text"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                minLength={3}
+                maxLength={24}
+                autoComplete="username"
+                className="flex-1 rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 text-sm font-medium text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
+              />
+              <button
+                type="submit"
+                disabled={
+                  savingUsername ||
+                  !usernameInput.trim() ||
+                  usernameInput.trim() === user.username
+                }
+                className="rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-sm font-bold px-6 py-3 shadow-xs transition inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {savingUsername ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Enregistrement…
+                  </>
+                ) : (
+                  'Enregistrer'
+                )}
+              </button>
+            </form>
+          </section>
+
+          {/* Section: Mot de passe */}
+          <section className="space-y-4 pt-6 border-t border-stone-100">
+            <div>
+              <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-teal-600" />
+                Changer de mot de passe
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                Choisissez un nouveau mot de passe d&apos;au moins 4 caractères.
+              </p>
+            </div>
+
+            {passwordError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
+                {passwordError}
+              </div>
+            )}
+            {passwordSuccess && (
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800 flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0" />
+                {passwordSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handlePasswordSubmit} className="space-y-3.5 max-w-md">
+              <div>
+                <label className="block text-xs font-bold text-stone-600 mb-1.5">
+                  Mot de passe actuel
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  className="w-full rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 text-sm text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-600 mb-1.5">
+                  Nouveau mot de passe
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={4}
+                  maxLength={100}
+                  placeholder="••••••••"
+                  className="w-full rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 text-sm text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-600 mb-1.5">
+                  Confirmer le nouveau mot de passe
+                </label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={4}
+                  maxLength={100}
+                  placeholder="••••••••"
+                  className="w-full rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 text-sm text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
+                />
+              </div>
+
+              <div className="pt-1">
+                <button
+                  type="submit"
+                  disabled={
+                    savingPassword || !currentPassword || !newPassword || !confirmPassword
+                  }
+                  className="rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-sm font-bold px-6 py-3 shadow-xs transition inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {savingPassword ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Modification…
+                    </>
+                  ) : (
+                    'Modifier le mot de passe'
+                  )}
+                </button>
+              </div>
+            </form>
           </section>
         </div>
       </div>

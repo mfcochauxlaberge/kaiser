@@ -242,6 +242,118 @@ export default {
         return json({ user: { ...user, appearance } });
       }
 
+      if (pathname === '/api/preferences/username' && request.method === 'PATCH') {
+        const user = await getAuthenticatedUser(env, request);
+        if (!user) {
+          return json({ error: 'Connexion requise.' }, 401);
+        }
+        const body = (await request.json().catch(() => null)) as { username?: string } | null;
+        const username = (body?.username ?? '').trim();
+
+        if (username.length < 3 || username.length > 24) {
+          return json(
+            { error: "Le nom d'utilisateur doit contenir entre 3 et 24 caractères." },
+            400
+          );
+        }
+        if (!/^[a-zA-Z0-9À-ÿ _-]+$/.test(username)) {
+          return json(
+            { error: "Le nom d'utilisateur contient des caractères non autorisés." },
+            400
+          );
+        }
+
+        const existing = await env.DB.prepare(
+          'SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id != ?'
+        )
+          .bind(username, user.id)
+          .first();
+        if (existing) {
+          return json({ error: "Ce nom d'utilisateur est déjà pris." }, 409);
+        }
+
+        await env.DB.batch([
+          env.DB.prepare('UPDATE users SET username = ? WHERE id = ?').bind(username, user.id),
+          env.DB.prepare('UPDATE game_players SET username = ? WHERE user_id = ?').bind(
+            username,
+            user.id
+          ),
+          env.DB.prepare(
+            "UPDATE elo_history SET entity_name = ? WHERE entity_type = 'user' AND entity_id = ?"
+          ).bind(username, user.id),
+        ]);
+
+        return json({ user: { ...user, username } });
+      }
+
+      if (pathname === '/api/preferences/password' && request.method === 'POST') {
+        const respond = createAuthResponder();
+        const user = await getAuthenticatedUser(env, request);
+        if (!user) {
+          return respond(json({ error: 'Connexion requise.' }, 401));
+        }
+
+        const body = (await request.json().catch(() => null)) as {
+          currentPassword?: string;
+          newPassword?: string;
+        } | null;
+        const currentPassword = body?.currentPassword ?? '';
+        const newPassword = body?.newPassword ?? '';
+
+        if (!currentPassword || !newPassword) {
+          return respond(
+            json({ error: 'Veuillez remplir tous les champs de mot de passe.' }, 400)
+          );
+        }
+        if (newPassword.length < 4 || newPassword.length > 100) {
+          return respond(
+            json({ error: 'Le nouveau mot de passe doit contenir au moins 4 caractères.' }, 400)
+          );
+        }
+
+        const row = (await env.DB.prepare(
+          'SELECT password_hash, password_salt FROM users WHERE id = ?'
+        )
+          .bind(user.id)
+          .first()) as Record<string, unknown> | null;
+
+        if (!row) {
+          await hashPassword(currentPassword, '00000000000000000000000000000000');
+          return respond(json({ error: 'Compte introuvable.' }, 404));
+        }
+
+        const valid = await verifyPassword(
+          currentPassword,
+          String(row.password_hash),
+          String(row.password_salt)
+        );
+        if (!valid) {
+          return respond(json({ error: 'Le mot de passe actuel est incorrect.' }, 401));
+        }
+
+        const { hash, salt } = await hashPassword(newPassword);
+        const currentToken = getTokenFromRequest(request);
+        if (currentToken) {
+          await env.DB.batch([
+            env.DB.prepare(
+              'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?'
+            ).bind(hash, salt, user.id),
+            env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').bind(
+              user.id,
+              currentToken
+            ),
+          ]);
+        } else {
+          await env.DB.prepare(
+            'UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?'
+          )
+            .bind(hash, salt, user.id)
+            .run();
+        }
+
+        return respond(json({ ok: true }));
+      }
+
       // ===== USERS / LEADERBOARD =====
       if (pathname === '/api/users' && request.method === 'GET') {
         const { results } = await env.DB.prepare(
