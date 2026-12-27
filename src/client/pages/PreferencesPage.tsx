@@ -40,7 +40,7 @@ const APPEARANCE_OPTIONS: Array<{
   {
     id: 'pokemon',
     title: 'Pokémon',
-    subtitle: "Logos d'énergie classiques : Feu (+5), Plante, Combat (-3) et Eau.",
+    subtitle: "Dracaufeu (+5), Florizarre, Ossatueur (-3) et Tortank, logos d'énergie classiques.",
   },
 ];
 

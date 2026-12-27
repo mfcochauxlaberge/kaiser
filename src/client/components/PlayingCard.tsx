@@ -56,12 +56,26 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   const isBonus = card.id === BONUS_CARD_ID; // Maréchal / Canadiens (+5)
   const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier / Bruins (-3)
   const isFullBleedZero = isLeader && appearance === 'elements';
+  const isPokemon = appearance === 'pokemon';
   const portraitSrc =
-    appearance === 'hockey' || appearance === 'pokemon'
-      ? `/${appearance}/${card.suit.toLowerCase()}.png`
-      : appearance === 'elements'
-        ? `/elements/zero_${card.suit.toLowerCase()}.jpg`
-        : `/portraits/${card.suit.toLowerCase()}.png`;
+    appearance === 'hockey'
+      ? `/hockey/${card.suit.toLowerCase()}.png`
+      : appearance === 'pokemon'
+        ? `/pokemon/char_${card.suit.toLowerCase()}.png`
+        : appearance === 'elements'
+          ? `/elements/zero_${card.suit.toLowerCase()}.jpg`
+          : `/portraits/${card.suit.toLowerCase()}.png`;
+  const numberFontFamily = isPokemon
+    ? "'Pokemon Solid', 'Plus Jakarta Sans', sans-serif"
+    : "Georgia, 'Times New Roman', serif";
+  const pokemonDigitStyle: React.CSSProperties | undefined = isPokemon
+    ? {
+        color: palette.main,
+        WebkitTextStroke: `0.65px ${palette.dark}`,
+        paintOrder: 'stroke fill',
+        letterSpacing: '0.04em',
+      }
+    : undefined;
 
   const tooltip = isBonus
     ? `${formatCardLabelFr(card, appearance)} : +5 points`
@@ -118,13 +132,18 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           background: cardBackground,
           border: isTrump ? `1px solid ${palette.main}99` : '1px solid #c7b89c',
           color: palette.dark,
-          fontFamily: "Georgia, 'Times New Roman', serif",
+          fontFamily: numberFontFamily,
           ...style,
         }}
         title={tooltip}
         className={`relative inline-flex flex-col items-center justify-center font-bold shadow-xs shrink-0 ${SIZE_CLASSES.xs} ${highlightClass} ${className}`}
       >
-        <span className="text-[11px] leading-none">{card.rank}</span>
+        <span
+          style={pokemonDigitStyle}
+          className={isPokemon ? 'text-[11px] leading-none font-normal' : 'text-[11px] leading-none'}
+        >
+          {card.rank}
+        </span>
         <SuitEmblem suit={card.suit} appearance={appearance} className="w-3.5 h-3.5 mt-0.5" />
       </div>
     );
@@ -210,7 +229,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         background: cardBackground,
         border: cardBorder,
         color: palette.dark,
-        fontFamily: "Georgia, 'Times New Roman', serif",
+        fontFamily: numberFontFamily,
         ...style,
       }}
       className={`relative overflow-hidden card-shadow ${SIZE_CLASSES[size]} ${highlightClass} ${interactiveClass} ${className}`}
@@ -224,10 +243,15 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       {/* Top-left index */}
       <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 flex flex-col items-center leading-none z-10">
         <span
+          style={pokemonDigitStyle}
           className={
-            size === 'sm'
-              ? 'text-xs sm:text-sm font-bold'
-              : 'text-xs sm:text-base font-bold'
+            isPokemon
+              ? size === 'sm'
+                ? 'text-[12px] sm:text-sm font-normal leading-none'
+                : 'text-[13px] sm:text-base font-normal leading-none'
+              : size === 'sm'
+                ? 'text-xs sm:text-sm font-bold'
+                : 'text-xs sm:text-base font-bold'
           }
         >
           {card.rank}
@@ -265,10 +289,15 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
       {/* Bottom-right index */}
       <div className="absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2 flex flex-col items-center leading-none rotate-180 z-10">
         <span
+          style={pokemonDigitStyle}
           className={
-            size === 'sm'
-              ? 'text-xs sm:text-sm font-bold'
-              : 'text-xs sm:text-base font-bold'
+            isPokemon
+              ? size === 'sm'
+                ? 'text-[12px] sm:text-sm font-normal leading-none'
+                : 'text-[13px] sm:text-base font-normal leading-none'
+              : size === 'sm'
+                ? 'text-xs sm:text-sm font-bold'
+                : 'text-xs sm:text-base font-bold'
           }
         >
           {card.rank}

@@ -419,7 +419,7 @@ export const POKEMON_SUIT_NAMES_FR: Record<Suit, string> = {
 export const POKEMON_LEADER_NAMES_FR: Record<Suit, string> = {
   FR: 'Dracaufeu',
   RU: 'Florizarre',
-  DE: 'Onix',
+  DE: 'Ossatueur',
   EN: 'Tortank',
 };
 
@@ -438,7 +438,7 @@ export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'clas
   }
   if (appearance === 'pokemon') {
     if (card.rank === '0') {
-      return `Énergie ${POKEMON_SUIT_NAMES_FR[card.suit]}`;
+      return `${POKEMON_LEADER_NAMES_FR[card.suit]} (${POKEMON_SUIT_NAMES_FR[card.suit]})`;
     }
     return `${card.rank} ${POKEMON_SUIT_NAMES_FR[card.suit]}`;
   }
