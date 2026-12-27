@@ -23,7 +23,9 @@ interface ProfilePageProps {
   onBack: () => void;
 }
 
-type ChartRange = 'month' | 'year';
+type ChartRange = 50 | 100 | 200;
+
+const CHART_RANGES: readonly ChartRange[] = [50, 100, 200];
 
 interface ChartNode {
   x: number;
@@ -36,9 +38,6 @@ interface ChartNode {
   isAnchor?: boolean;
 }
 
-const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
-const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
-
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   entityType,
   entityId,
@@ -48,7 +47,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [profile, setProfile] = useState<CompetitorProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [range, setRange] = useState<ChartRange>('month');
+  const [range, setRange] = useState<ChartRange>(50);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -81,12 +80,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const chartData = useMemo(() => {
     if (!profile) return null;
     const now = Date.now();
-    const spanMs = range === 'month' ? MONTH_MS : YEAR_MS;
-    const startTs = now - spanMs;
+    const inRange: ProfileEloPoint[] = profile.eloHistory.slice(-range);
 
-    const inRange: ProfileEloPoint[] = profile.eloHistory.filter((p) => p.createdAt >= startTs);
-
-    // Build series of (ts, elo) points
+    // Build series of (ts, elo) points evenly spaced per match
     const rawPoints: Array<{
       ts: number;
       elo: number;
@@ -99,9 +95,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     if (inRange.length > 0) {
       // Starting anchor right before first match in the selected window
       const first = inRange[0];
-      const anchorTs = Math.max(startTs, first.createdAt - 60_000);
       rawPoints.push({
-        ts: anchorTs,
+        ts: first.createdAt,
         elo: first.eloBefore,
         delta: null,
         gameCode: null,
@@ -118,9 +113,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         });
       }
     } else {
-      // No matches recorded in this range -> flat reference line at current Elo
+      // No matches recorded -> flat reference line at current Elo
       rawPoints.push(
-        { ts: startTs, elo: profile.elo, delta: null, gameCode: null, won: null, isAnchor: true },
+        { ts: now, elo: profile.elo, delta: null, gameCode: null, won: null, isAnchor: true },
         { ts: now, elo: profile.elo, delta: null, gameCode: null, won: null, isAnchor: true }
       );
     }
@@ -142,22 +137,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
 
-    const minTs = rawPoints[0].ts;
-    const maxTs = Math.max(now, rawPoints[rawPoints.length - 1].ts);
-    const tSpan = Math.max(1, maxTs - minTs);
-
-    // If all matches happened within a very short time (< 10% of window), space them evenly
-    // across the chart so individual matches remain readable, while still showing real dates!
-    const actualDataSpan =
-      inRange.length > 1 ? inRange[inRange.length - 1].createdAt - inRange[0].createdAt : 0;
-    const useEvenX = inRange.length > 0 && actualDataSpan < spanMs * 0.12;
-
     const nodes: ChartNode[] = rawPoints.map((p, idx) => {
-      const ratioX = useEvenX
-        ? rawPoints.length <= 1
-          ? 0.5
-          : idx / (rawPoints.length - 1)
-        : (p.ts - minTs) / tSpan;
+      const ratioX = rawPoints.length <= 1 ? 0.5 : idx / (rawPoints.length - 1);
       const x = padL + ratioX * plotW;
       const y = padT + (1 - (p.elo - yMin) / ySpan) * plotH;
       return { ...p, x, y };
@@ -177,16 +158,16 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     const periodDelta =
       inRange.length > 0 ? inRange[inRange.length - 1].eloAfter - inRange[0].eloBefore : 0;
 
+    const spansMultipleYears =
+      inRange.length > 1 &&
+      new Date(inRange[0].createdAt).getFullYear() !==
+        new Date(inRange[inRange.length - 1].createdAt).getFullYear();
+
     // X-axis date labels (start, middle, end)
     const xLabels = [
-      { x: padL, ts: useEvenX ? rawPoints[0].ts : minTs },
-      {
-        x: padL + plotW / 2,
-        ts: useEvenX
-          ? rawPoints[Math.floor(rawPoints.length / 2)].ts
-          : Math.round((minTs + maxTs) / 2),
-      },
-      { x: padL + plotW, ts: useEvenX ? rawPoints[rawPoints.length - 1].ts : maxTs },
+      { x: padL, ts: rawPoints[0].ts },
+      { x: padL + plotW / 2, ts: rawPoints[Math.floor(rawPoints.length / 2)].ts },
+      { x: padL + plotW, ts: rawPoints[rawPoints.length - 1].ts },
     ];
 
     return {
@@ -207,6 +188,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       ySpan,
       baselineY,
       xLabels,
+      spansMultipleYears,
       matchCount: inRange.length,
       periodDelta,
       periodMin: Math.min(...elos),
@@ -258,7 +240,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     new Date(ts).toLocaleDateString('fr-CA', {
       day: '2-digit',
       month: 'short',
-      ...(range === 'year' ? { year: '2-digit' } : {}),
+      ...(chartData?.spansMultipleYears ? { year: '2-digit' } : {}),
     });
 
   return (
@@ -438,8 +420,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </h2>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 mt-1">
                   <span>
-                    {chartData.matchCount} match{chartData.matchCount > 1 ? 's' : ''} sur{' '}
-                    {range === 'month' ? 'le dernier mois' : 'la dernière année'}
+                    {chartData.matchCount > 0
+                      ? `${chartData.matchCount} dernier${chartData.matchCount > 1 ? 's' : ''} match${chartData.matchCount > 1 ? 's' : ''}`
+                      : 'Aucun match classé'}
                   </span>
                   {chartData.matchCount > 0 && (
                     <span
@@ -458,30 +441,22 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </div>
               </div>
 
-              {/* Range Switcher: Dernier mois / Dernière année */}
-              <div className="inline-flex gap-1 rounded-xl bg-stone-100 p-1 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setRange('month')}
-                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                    range === 'month'
-                      ? 'bg-white text-teal-800 shadow-xs'
-                      : 'text-stone-500 hover:text-stone-800'
-                  }`}
-                >
-                  Dernier mois
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRange('year')}
-                  className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
-                    range === 'year'
-                      ? 'bg-white text-teal-800 shadow-xs'
-                      : 'text-stone-500 hover:text-stone-800'
-                  }`}
-                >
-                  Dernière année
-                </button>
+              {/* Range Switcher: 50 / 100 / 200 derniers matchs */}
+              <div className="inline-flex items-center gap-1 rounded-xl bg-stone-100 p-1 text-xs font-bold">
+                {CHART_RANGES.map((limit) => (
+                  <button
+                    key={limit}
+                    type="button"
+                    onClick={() => setRange(limit)}
+                    className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                      range === limit
+                        ? 'bg-white text-teal-800 shadow-xs'
+                        : 'text-stone-500 hover:text-stone-800'
+                    }`}
+                  >
+                    {limit} matchs
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -612,10 +587,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       <circle
                         cx={n.x}
                         cy={n.y}
-                        r={isHovered ? 5.5 : chartData.nodes.length > 25 ? 3 : 4}
+                        r={
+                          isHovered
+                            ? 5.5
+                            : chartData.nodes.length > 80
+                              ? 2.2
+                              : chartData.nodes.length > 25
+                                ? 3
+                                : 4
+                        }
                         fill={dotFill}
                         stroke="#ffffff"
-                        strokeWidth="1.5"
+                        strokeWidth={chartData.nodes.length > 80 ? '1' : '1.5'}
                       />
                     </g>
                   );
