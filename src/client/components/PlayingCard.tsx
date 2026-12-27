@@ -269,7 +269,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           suit={card.suit}
           appearance={appearance}
           className={
-            appearance === 'hockey' || appearance === 'elements' || appearance === 'pokemon'
+            appearance === 'elements' || appearance === 'pokemon'
               ? size === 'sm'
                 ? 'w-8 h-8 sm:w-9 sm:h-9'
                 : size === 'md'
