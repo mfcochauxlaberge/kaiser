@@ -97,6 +97,8 @@ export interface CompletedTrick {
   winnerSeat: SeatIndex;
   winnerName: string;
   winnerTeam: TeamIndex;
+  isClaimAll?: boolean;
+  claimedTricksCount?: number;
 }
 
 export interface RoundSummary {

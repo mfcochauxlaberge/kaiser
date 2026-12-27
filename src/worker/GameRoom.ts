@@ -1365,6 +1365,17 @@ export class GameRoom extends DurableObject<Env> {
       };
     });
 
+    room.tricksHistory.push({
+      roundNumber: room.roundNumber,
+      trickNumber: room.trickNumber,
+      cards: allRemaining.map((item) => ({ seat: item.seat, card: item.card })),
+      winnerSeat: seat,
+      winnerName: claimerName,
+      winnerTeam: claimTeam,
+      isClaimAll: true,
+      claimedTricksCount: remainingTricks,
+    });
+
     room.currentTrick = [];
     room.lastTrick = null;
     room.hands = [[], [], [], []];

@@ -611,60 +611,133 @@ export const GameTable: React.FC<GameTableProps> = ({
 
               {/* Tricks in this round (newest first) */}
               <div className="space-y-2">
-                {[...tricks].reverse().map((trick) => (
-                  <div
-                    key={`${trick.roundNumber}-${trick.trickNumber}`}
-                    className="rounded-xl bg-white border border-stone-200/80 p-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2 text-[11px]">
-                      <span className="font-bold text-stone-500">Levée #{trick.trickNumber}</span>
-                      <span
-                        className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full ${
-                          trick.winnerTeam === primaryTeam
-                            ? 'bg-teal-50 text-teal-800'
-                            : 'bg-indigo-50 text-indigo-800'
-                        }`}
-                      >
-                        <Trophy className="w-3 h-3 text-amber-500" />
-                        {trick.winnerName} ({getTeamLabel(trick.winnerTeam)})
-                      </span>
-                    </div>
+                {[...tricks].reverse().map((trick) => {
+                  const roundTrump =
+                    roundSummary?.trumpSuit ??
+                    (roundNum === state.roundNumber ? state.trumpSuit : null);
 
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {trick.cards.map((tc) => {
-                        const player = state.seats[tc.seat];
-                        const isWinner = tc.seat === trick.winnerSeat;
-                        return (
-                          <div
-                            key={`${tc.seat}-${tc.card.id}`}
-                            className={`flex flex-col items-center gap-1 rounded-lg p-1 ${
-                              isWinner ? 'bg-amber-50/90 ring-1 ring-amber-300' : ''
+                  if (trick.isClaimAll) {
+                    const bySeat = ([0, 1, 2, 3] as SeatIndex[])
+                      .map((seatIdx) => ({
+                        seatIdx,
+                        cards: trick.cards.filter((tc) => tc.seat === seatIdx),
+                      }))
+                      .filter((g) => g.cards.length > 0);
+
+                    return (
+                      <div
+                        key={`${trick.roundNumber}-claim-${trick.trickNumber}`}
+                        className="rounded-xl bg-amber-50/40 border border-amber-200/90 p-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-2 text-[11px]">
+                          <span className="inline-flex items-center gap-1 font-extrabold text-amber-900">
+                            <Crown className="w-3.5 h-3.5 text-amber-600" />
+                            Tout manger
+                            {trick.claimedTricksCount ? ` (+${trick.claimedTricksCount})` : ''}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full ${
+                              trick.winnerTeam === primaryTeam
+                                ? 'bg-teal-50 text-teal-800'
+                                : 'bg-indigo-50 text-indigo-800'
                             }`}
                           >
-                            <PlayingCard
-                              card={tc.card}
-                              size="xs"
-                              highlighted={isWinner}
-                              appearance={state.appearance}
-                              isTrump={
-                                (roundSummary?.trumpSuit ??
-                                  (roundNum === state.roundNumber ? state.trumpSuit : null)) ===
-                                tc.card.suit
-                              }
-                            />
-                            <span
-                              className={`text-[10px] truncate max-w-full ${
-                                isWinner ? 'font-bold text-stone-900' : 'text-stone-500'
+                            <Trophy className="w-3 h-3 text-amber-500" />
+                            {trick.winnerName} ({getTeamLabel(trick.winnerTeam)})
+                          </span>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          {bySeat.map(({ seatIdx, cards }) => {
+                            const player = state.seats[seatIdx];
+                            const isWinner = seatIdx === trick.winnerSeat;
+                            return (
+                              <div
+                                key={seatIdx}
+                                className={`rounded-lg px-2 py-1.5 flex items-center justify-between gap-2 ${
+                                  isWinner
+                                    ? 'bg-amber-100/75 ring-1 ring-amber-300'
+                                    : 'bg-white/90 border border-stone-200/70'
+                                }`}
+                              >
+                                <span
+                                  className={`text-[11px] truncate max-w-[92px] shrink-0 ${
+                                    isWinner ? 'font-extrabold text-stone-900' : 'font-semibold text-stone-600'
+                                  }`}
+                                >
+                                  {player.username ?? `J${seatIdx + 1}`}
+                                </span>
+                                <div className="flex flex-wrap items-center justify-end gap-1">
+                                  {cards.map((tc, idx) => (
+                                    <PlayingCard
+                                      key={`${seatIdx}-${tc.card.id}-${idx}`}
+                                      card={tc.card}
+                                      size="xs"
+                                      highlighted={isWinner}
+                                      appearance={state.appearance}
+                                      isTrump={roundTrump === tc.card.suit}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={`${trick.roundNumber}-${trick.trickNumber}`}
+                      className="rounded-xl bg-white border border-stone-200/80 p-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2 text-[11px]">
+                        <span className="font-bold text-stone-500">Levée #{trick.trickNumber}</span>
+                        <span
+                          className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-full ${
+                            trick.winnerTeam === primaryTeam
+                              ? 'bg-teal-50 text-teal-800'
+                              : 'bg-indigo-50 text-indigo-800'
+                          }`}
+                        >
+                          <Trophy className="w-3 h-3 text-amber-500" />
+                          {trick.winnerName} ({getTeamLabel(trick.winnerTeam)})
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {trick.cards.map((tc) => {
+                          const player = state.seats[tc.seat];
+                          const isWinner = tc.seat === trick.winnerSeat;
+                          return (
+                            <div
+                              key={`${tc.seat}-${tc.card.id}`}
+                              className={`flex flex-col items-center gap-1 rounded-lg p-1 ${
+                                isWinner ? 'bg-amber-50/90 ring-1 ring-amber-300' : ''
                               }`}
                             >
-                              {player.username ?? `J${tc.seat + 1}`}
-                            </span>
-                          </div>
-                        );
-                      })}
+                              <PlayingCard
+                                card={tc.card}
+                                size="xs"
+                                highlighted={isWinner}
+                                appearance={state.appearance}
+                                isTrump={roundTrump === tc.card.suit}
+                              />
+                              <span
+                                className={`text-[10px] truncate max-w-full ${
+                                  isWinner ? 'font-bold text-stone-900' : 'text-stone-500'
+                                }`}
+                              >
+                                {player.username ?? `J${tc.seat + 1}`}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );
