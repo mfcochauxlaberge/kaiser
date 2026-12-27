@@ -106,7 +106,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const wsRef = useRef<WebSocket | null>(null);
 
   const [tab, setTab] = useState<'leaderboard' | 'active' | 'history'>('leaderboard');
-  const [leaderboardFilter, setLeaderboardFilter] = useState<'all' | 'user' | 'ai'>('all');
+  const [leaderboardFilter, setLeaderboardFilter] = useState<'all' | 'user' | 'ai'>('user');
   const [activeGames, setActiveGames] = useState<GameListItem[]>([]);
   const [finishedGames, setFinishedGames] = useState<GameListItem[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
