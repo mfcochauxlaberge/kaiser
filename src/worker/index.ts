@@ -85,7 +85,25 @@ export default {
     const { pathname } = url;
 
     if (!pathname.startsWith('/api/')) {
-      return env.ASSETS.fetch(request);
+      const assetRes = await env.ASSETS.fetch(request);
+      if (pathname.startsWith('/assets/')) {
+        const ct = (assetRes.headers.get('content-type') ?? '').toLowerCase();
+        if (ct.includes('text/html')) {
+          return new Response('Not Found', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+      }
+      if (pathname === '/sw.js') {
+        const headers = new Headers(assetRes.headers);
+        headers.set('Cache-Control', 'no-cache');
+        return new Response(assetRes.body, { status: assetRes.status, headers });
+      }
+      return assetRes;
     }
 
     try {

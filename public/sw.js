@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kaiser-pwa-v2';
+const CACHE_NAME = 'kaiser-pwa-v3';
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
@@ -9,6 +9,11 @@ const PRECACHE_URLS = [
   '/portraits/de.png',
   '/portraits/en.png',
 ];
+
+function isHtmlResponse(res) {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  return ct.includes('text/html');
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -40,13 +45,15 @@ self.addEventListener('fetch', (event) => {
   // Never cache API or WebSocket endpoints
   if (url.pathname.startsWith('/api/')) return;
 
-  // Navigation requests: network-first with cached shell fallback
+  // Navigation requests: network-first (bypassing stale HTTP cache) with cached shell fallback
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          if (res.ok && isHtmlResponse(res)) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          }
           return res;
         })
         .catch(() => caches.match('/'))
@@ -54,12 +61,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const isAssetRequest =
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.js');
+
   // Static assets (/assets/*, /portraits/*, /icons/*): cache-first with network fallback
   event.respondWith(
     caches.match(request).then((cached) => {
-      if (cached) return cached;
+      if (cached && !(isAssetRequest && isHtmlResponse(cached))) {
+        return cached;
+      }
       return fetch(request).then((res) => {
-        if (res.ok && res.type === 'basic') {
+        if (res.ok && res.type === 'basic' && !(isAssetRequest && isHtmlResponse(res))) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
         }
