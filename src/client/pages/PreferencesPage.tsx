@@ -199,8 +199,67 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
             </div>
           </div>
 
-          {/* Section: Apparence */}
+          {/* Section: Nom d'utilisateur */}
           <section className="space-y-4 pt-4 border-t border-stone-100">
+            <div>
+              <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
+                <User className="w-5 h-5 text-teal-600" />
+                Nom d&apos;utilisateur
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                Ce nom est affiché dans les salons, les parties et le classement Elo (3 à 24
+                caractères).
+              </p>
+            </div>
+
+            {usernameError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
+                {usernameError}
+              </div>
+            )}
+            {usernameSuccess && (
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800 flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0" />
+                {usernameSuccess}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleUsernameSubmit}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 max-w-xl"
+            >
+              <input
+                type="text"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                minLength={3}
+                maxLength={24}
+                autoComplete="username"
+                className="flex-1 rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 text-sm font-medium text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
+              />
+              <button
+                type="submit"
+                disabled={
+                  savingUsername ||
+                  !usernameInput.trim() ||
+                  usernameInput.trim() === user.username
+                }
+                className="rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-sm font-bold px-6 py-3 shadow-xs transition inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {savingUsername ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Enregistrement…
+                  </>
+                ) : (
+                  'Enregistrer'
+                )}
+              </button>
+            </form>
+          </section>
+
+          {/* Section: Apparence */}
+          <section className="space-y-4 pt-6 border-t border-stone-100">
             <div>
               <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
                 <Palette className="w-5 h-5 text-teal-600" />
@@ -275,65 +334,6 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                 );
               })}
             </div>
-          </section>
-
-          {/* Section: Nom d'utilisateur */}
-          <section className="space-y-4 pt-6 border-t border-stone-100">
-            <div>
-              <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
-                <User className="w-5 h-5 text-teal-600" />
-                Nom d&apos;utilisateur
-              </h2>
-              <p className="text-xs sm:text-sm text-stone-500 mt-1">
-                Ce nom est affiché dans les salons, les parties et le classement Elo (3 à 24
-                caractères).
-              </p>
-            </div>
-
-            {usernameError && (
-              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
-                {usernameError}
-              </div>
-            )}
-            {usernameSuccess && (
-              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-800 flex items-center gap-2">
-                <Check className="w-4 h-4 shrink-0" />
-                {usernameSuccess}
-              </div>
-            )}
-
-            <form
-              onSubmit={handleUsernameSubmit}
-              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 max-w-xl"
-            >
-              <input
-                type="text"
-                value={usernameInput}
-                onChange={(e) => setUsernameInput(e.target.value)}
-                minLength={3}
-                maxLength={24}
-                autoComplete="username"
-                className="flex-1 rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 text-sm font-medium text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
-              />
-              <button
-                type="submit"
-                disabled={
-                  savingUsername ||
-                  !usernameInput.trim() ||
-                  usernameInput.trim() === user.username
-                }
-                className="rounded-2xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-sm font-bold px-6 py-3 shadow-xs transition inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {savingUsername ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Enregistrement…
-                  </>
-                ) : (
-                  'Enregistrer'
-                )}
-              </button>
-            </form>
           </section>
 
           {/* Section: Mot de passe */}
