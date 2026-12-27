@@ -605,7 +605,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     type="text"
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    placeholder="Code d'équipe ou de salon (ex. K7M4P2)"
+                    placeholder="Code d'équipe ou de salon"
                     maxLength={8}
                     className="flex-1 rounded-2xl bg-stone-50 border border-stone-200 px-4 py-3 font-mono text-base tracking-widest uppercase text-stone-900 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500"
                   />
