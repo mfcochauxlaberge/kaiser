@@ -12,9 +12,9 @@ interface PreferencesPageProps {
 
 const PREVIEW_CARDS: Card[] = [
   { suit: 'FR', rank: '0', id: '0FR' },
-  { suit: 'RU', rank: '5', id: '5RU' },
+  { suit: 'EN', rank: '7', id: '7EN' },
   { suit: 'DE', rank: '0', id: '0DE' },
-  { suit: 'EN', rank: '3', id: '3EN' },
+  { suit: 'RU', rank: '5', id: '5RU' },
 ];
 
 const APPEARANCE_OPTIONS: Array<{
