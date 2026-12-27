@@ -12,9 +12,9 @@ interface PreferencesPageProps {
 
 const PREVIEW_CARDS: Card[] = [
   { suit: 'FR', rank: '0', id: '0FR' },
-  { suit: 'EN', rank: '7', id: '7EN' },
+  { suit: 'RU', rank: '0', id: '0RU' },
   { suit: 'DE', rank: '0', id: '0DE' },
-  { suit: 'RU', rank: '5', id: '5RU' },
+  { suit: 'EN', rank: '0', id: '0EN' },
 ];
 
 const APPEARANCE_OPTIONS: Array<{
@@ -36,6 +36,11 @@ const APPEARANCE_OPTIONS: Array<{
     id: 'elements',
     title: 'Éléments',
     subtitle: 'Dessins pleine carte : Sang (+5), Nature, Pollution (-3) et Ciel.',
+  },
+  {
+    id: 'pokemon',
+    title: 'Pokémon',
+    subtitle: 'Aquarelle pleine carte : Feu (+5), Plante, Combat (-3) et Eau.',
   },
 ];
 

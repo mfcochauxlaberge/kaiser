@@ -15,11 +15,12 @@ export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
 export type GameStatus = 'waiting' | 'playing' | 'finished';
 export type GameMode = 'casual' | 'competitive';
-export type CardAppearance = 'classic' | 'hockey' | 'elements';
+export type CardAppearance = 'classic' | 'hockey' | 'elements' | 'pokemon';
 
 export function normalizeCardAppearance(value: unknown): CardAppearance {
   if (value === 'hockey') return 'hockey';
   if (value === 'elements') return 'elements';
+  if (value === 'pokemon') return 'pokemon';
   return 'classic';
 }
 
@@ -408,6 +409,20 @@ export const ELEMENTS_SUIT_NAMES_FR: Record<Suit, string> = {
   EN: 'Ciel',
 };
 
+export const POKEMON_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Feu',
+  RU: 'Plante',
+  DE: 'Combat',
+  EN: 'Eau',
+};
+
+export const POKEMON_LEADER_NAMES_FR: Record<Suit, string> = {
+  FR: 'Dracaufeu',
+  RU: 'Florizarre',
+  DE: 'Onix',
+  EN: 'Tortank',
+};
+
 export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'classic'): string {
   if (appearance === 'hockey') {
     if (card.rank === '0') {
@@ -420,6 +435,12 @@ export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'clas
       return `${ELEMENTS_SUIT_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
     }
     return `${card.rank} ${ELEMENTS_SUIT_NAMES_FR[card.suit]}`;
+  }
+  if (appearance === 'pokemon') {
+    if (card.rank === '0') {
+      return `${POKEMON_LEADER_NAMES_FR[card.suit]} (${POKEMON_SUIT_NAMES_FR[card.suit]})`;
+    }
+    return `${card.rank} ${POKEMON_SUIT_NAMES_FR[card.suit]}`;
   }
   if (card.rank === '0') {
     return `${LEADER_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;

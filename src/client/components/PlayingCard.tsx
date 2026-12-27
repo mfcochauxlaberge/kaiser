@@ -55,12 +55,12 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   const isLeader = card.rank === '0';
   const isBonus = card.id === BONUS_CARD_ID; // Maréchal / Canadiens (+5)
   const isPenalty = card.id === PENALTY_CARD_ID; // Chancelier / Bruins (-3)
-  const isFullBleedZero = isLeader && appearance === 'elements';
+  const isFullBleedZero = isLeader && (appearance === 'elements' || appearance === 'pokemon');
   const portraitSrc =
     appearance === 'hockey'
       ? `/hockey/${card.suit.toLowerCase()}.png`
-      : appearance === 'elements'
-        ? `/elements/zero_${card.suit.toLowerCase()}.jpg`
+      : appearance === 'elements' || appearance === 'pokemon'
+        ? `/${appearance}/zero_${card.suit.toLowerCase()}.jpg`
         : `/portraits/${card.suit.toLowerCase()}.png`;
 
   const tooltip = isBonus
@@ -245,7 +245,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           suit={card.suit}
           appearance={appearance}
           className={
-            appearance === 'hockey' || appearance === 'elements'
+            appearance === 'hockey' || appearance === 'elements' || appearance === 'pokemon'
               ? size === 'sm'
                 ? 'w-8 h-8 sm:w-9 sm:h-9'
                 : size === 'md'
