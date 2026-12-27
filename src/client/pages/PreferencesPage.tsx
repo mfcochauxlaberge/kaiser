@@ -184,7 +184,6 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                             card={c}
                             size="sm"
                             appearance={opt.id}
-                            isTrump={c.suit === 'FR'}
                           />
                         </div>
                       ))}
