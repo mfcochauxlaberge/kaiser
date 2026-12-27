@@ -888,16 +888,13 @@ export default {
           return arr;
         };
 
-        const aiPool = shuffleArr(
+        const allAis = shuffleArr(
           AI_MODELS.filter((m) => registeredIds.has(m.id)).map((m) => ({
             id: m.id,
             name: m.name,
             elo: eloById.get(m.id) ?? 1200,
           }))
-        ).sort((a, b) => Math.abs(a.elo - targetElo) - Math.abs(b.elo - targetElo));
-
-        const aiNeeded = partner ? 2 : 3;
-        const chosenAis = aiPool.slice(0, aiNeeded);
+        );
 
         type SeatSpec = {
           userId: string | null;
@@ -907,6 +904,14 @@ export default {
           elo: number;
         };
 
+        const toAiSpec = (m: { id: string; name: string; elo: number }): SeatSpec => ({
+          userId: null,
+          username: m.name,
+          isBot: true,
+          modelId: m.id,
+          elo: m.elo,
+        });
+
         const humanSpec: SeatSpec = {
           userId: user.id,
           username: user.username,
@@ -914,13 +919,6 @@ export default {
           modelId: null,
           elo: user.elo,
         };
-        const aiSpecs: SeatSpec[] = chosenAis.map((m) => ({
-          userId: null,
-          username: m.name,
-          isBot: true,
-          modelId: m.id,
-          elo: m.elo,
-        }));
 
         let orderedSeats: SeatSpec[];
         if (partner) {
@@ -931,9 +929,21 @@ export default {
             modelId: null,
             elo: partner.elo,
           };
-          orderedSeats = [humanSpec, aiSpecs[0], partnerSpec, aiSpecs[1]];
+          const opponents = [...allAis]
+            .sort((a, b) => Math.abs(a.elo - targetElo) - Math.abs(b.elo - targetElo))
+            .slice(0, 2)
+            .map(toAiSpec);
+          orderedSeats = [humanSpec, opponents[0], partnerSpec, opponents[1]];
         } else {
-          orderedSeats = [humanSpec, aiSpecs[0], aiSpecs[1], aiSpecs[2]];
+          // Always pair the solo human player with the highest-Elo AI
+          const bestAi = [...allAis].sort((a, b) => b.elo - a.elo)[0];
+          const teamTargetElo = (user.elo + bestAi.elo) / 2;
+          const opponents = allAis
+            .filter((m) => m.id !== bestAi.id)
+            .sort((a, b) => Math.abs(a.elo - teamTargetElo) - Math.abs(b.elo - teamTargetElo))
+            .slice(0, 2)
+            .map(toAiSpec);
+          orderedSeats = [humanSpec, opponents[0], toAiSpec(bestAi), opponents[1]];
         }
 
         const gameId = randomId(16);
