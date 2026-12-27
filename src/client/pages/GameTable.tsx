@@ -96,12 +96,13 @@ export const GameTable: React.FC<GameTableProps> = ({
     startAngle: number;
     started: boolean;
     arrived: boolean;
+    showSpinner: boolean;
     zIndex: number;
   } | null>(null);
   const bottomTrickSlotRef = useRef<HTMLDivElement | null>(null);
   const handCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const recentlyAnimatedCardIdRef = useRef<string | null>(null);
-  const pendingTimersRef = useRef<{ arrive?: number; safety?: number; raf?: number }>({});
+  const pendingTimersRef = useRef<{ arrive?: number; spinner?: number; safety?: number; raf?: number }>({});
 
   const clearPendingTimers = () => {
     if (pendingTimersRef.current.raf !== undefined) {
@@ -109,6 +110,9 @@ export const GameTable: React.FC<GameTableProps> = ({
     }
     if (pendingTimersRef.current.arrive !== undefined) {
       window.clearTimeout(pendingTimersRef.current.arrive);
+    }
+    if (pendingTimersRef.current.spinner !== undefined) {
+      window.clearTimeout(pendingTimersRef.current.spinner);
     }
     if (pendingTimersRef.current.safety !== undefined) {
       window.clearTimeout(pendingTimersRef.current.safety);
@@ -199,6 +203,7 @@ export const GameTable: React.FC<GameTableProps> = ({
       startAngle,
       started: false,
       arrived: false,
+      showSpinner: false,
       zIndex: targetZ,
     });
 
@@ -212,10 +217,15 @@ export const GameTable: React.FC<GameTableProps> = ({
       });
     });
 
-    // Mark arrival after 240ms glide; if server hasn't replied yet, spinner appears on the card
+    // Mark arrival after 240ms glide
     pendingTimersRef.current.arrive = window.setTimeout(() => {
       setPendingPlay((prev) => (prev && prev.card.id === card.id ? { ...prev, arrived: true } : prev));
     }, 240);
+
+    // Only show loading spinner if server still hasn't responded 2s after the card arrived
+    pendingTimersRef.current.spinner = window.setTimeout(() => {
+      setPendingPlay((prev) => (prev && prev.card.id === card.id ? { ...prev, showSpinner: true } : prev));
+    }, 240 + 2000);
 
     // Safety fallback in case of network error / rejected move
     pendingTimersRef.current.safety = window.setTimeout(() => {
@@ -1199,7 +1209,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                           (isFirstCardDefiningTrump && state.currentTrick.length === 0)
                         }
                       />
-                      {pendingPlay.arrived && (
+                      {pendingPlay.showSpinner && (
                         <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/35 backdrop-blur-[1px]">
                           <div className="rounded-full bg-white/90 p-1.5 shadow-md border border-stone-200/80">
                             <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin text-teal-700" />
