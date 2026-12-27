@@ -40,7 +40,7 @@ const APPEARANCE_OPTIONS: Array<{
   {
     id: 'pokemon',
     title: 'Pokémon',
-    subtitle: 'Aquarelle pleine carte : Feu (+5), Plante, Combat (-3) et Eau.',
+    subtitle: "Logos d'énergie classiques : Feu (+5), Plante, Combat (-3) et Eau.",
   },
 ];
 
