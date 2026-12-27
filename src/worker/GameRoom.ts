@@ -1274,8 +1274,7 @@ export class GameRoom extends DurableObject<Env> {
     room.turnDeadline = null;
     room.lastActionText = `${winnerName} remporte la levée #${room.trickNumber} !`;
 
-    const pauseMs = room.trickNumber === 8 ? 1200 : 1900;
-    const pauseAt = Date.now() + pauseMs;
+    const pauseAt = Date.now() + 1900;
     room.pendingAlarmKind = 'trick_end';
     room.pendingAlarmAt = pauseAt;
     await this.ctx.storage.setAlarm(pauseAt);
