@@ -90,7 +90,19 @@ export default {
 
     try {
       // ===== AUTH =====
+      const createAuthResponder = (minMs = 2000) => {
+        const startedAt = Date.now();
+        return async (res: Response): Promise<Response> => {
+          const remaining = minMs - (Date.now() - startedAt);
+          if (remaining > 0) {
+            await new Promise((resolve) => setTimeout(resolve, remaining));
+          }
+          return res;
+        };
+      };
+
       if (pathname === '/api/auth/register' && request.method === 'POST') {
+        const respond = createAuthResponder();
         const body = (await request.json().catch(() => null)) as {
           username?: string;
           password?: string;
@@ -100,19 +112,25 @@ export default {
         const password = body?.password ?? '';
 
         if (username.length < 3 || username.length > 24) {
-          return json(
-            { error: "Le nom d'utilisateur doit contenir entre 3 et 24 caractères." },
-            400
+          return respond(
+            json(
+              { error: "Le nom d'utilisateur doit contenir entre 3 et 24 caractères." },
+              400
+            )
           );
         }
         if (!/^[a-zA-Z0-9À-ÿ _-]+$/.test(username)) {
-          return json(
-            { error: "Le nom d'utilisateur contient des caractères non autorisés." },
-            400
+          return respond(
+            json(
+              { error: "Le nom d'utilisateur contient des caractères non autorisés." },
+              400
+            )
           );
         }
         if (password.length < 4 || password.length > 100) {
-          return json({ error: 'Le mot de passe doit contenir au moins 4 caractères.' }, 400);
+          return respond(
+            json({ error: 'Le mot de passe doit contenir au moins 4 caractères.' }, 400)
+          );
         }
 
         const existing = await env.DB.prepare(
@@ -121,7 +139,7 @@ export default {
           .bind(username)
           .first();
         if (existing) {
-          return json({ error: "Ce nom d'utilisateur est déjà pris." }, 409);
+          return respond(json({ error: "Ce nom d'utilisateur est déjà pris." }, 409));
         }
 
         const userId = randomId(16);
@@ -140,14 +158,17 @@ export default {
           .bind(userId)
           .first();
 
-        return json(
-          { user: mapUserRow(userRow as Record<string, unknown>), token },
-          201,
-          { 'Set-Cookie': makeSessionCookie(token) }
+        return respond(
+          json(
+            { user: mapUserRow(userRow as Record<string, unknown>), token },
+            201,
+            { 'Set-Cookie': makeSessionCookie(token) }
+          )
         );
       }
 
       if (pathname === '/api/auth/login' && request.method === 'POST') {
+        const respond = createAuthResponder();
         const body = (await request.json().catch(() => null)) as {
           username?: string;
           password?: string;
@@ -157,7 +178,9 @@ export default {
         const password = body?.password ?? '';
 
         if (!username || !password) {
-          return json({ error: "Veuillez saisir votre nom d'utilisateur et mot de passe." }, 400);
+          return respond(
+            json({ error: "Veuillez saisir votre nom d'utilisateur et mot de passe." }, 400)
+          );
         }
 
         const row = (await env.DB.prepare(
@@ -167,7 +190,9 @@ export default {
           .first()) as Record<string, unknown> | null;
 
         if (!row) {
-          return json({ error: 'Identifiants invalides.' }, 401);
+          // Run a dummy PBKDF2 derivation so CPU work matches an existing account
+          await hashPassword(password, '00000000000000000000000000000000');
+          return respond(json({ error: 'Identifiants invalides.' }, 401));
         }
 
         const valid = await verifyPassword(
@@ -176,14 +201,16 @@ export default {
           String(row.password_salt)
         );
         if (!valid) {
-          return json({ error: 'Identifiants invalides.' }, 401);
+          return respond(json({ error: 'Identifiants invalides.' }, 401));
         }
 
         const token = await createSession(env, String(row.id));
-        return json(
-          { user: mapUserRow(row), token },
-          200,
-          { 'Set-Cookie': makeSessionCookie(token) }
+        return respond(
+          json(
+            { user: mapUserRow(row), token },
+            200,
+            { 'Set-Cookie': makeSessionCookie(token) }
+          )
         );
       }
 
