@@ -45,9 +45,27 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [models, setModels] = useState<AIModelSummary[]>([]);
   const [selectedModelBySeat, setSelectedModelBySeat] = useState<Record<number, string>>({});
+  const [now, setNow] = useState(() => Date.now());
+  const [clockOffset, setClockOffset] = useState(() => state.serverNow - Date.now());
+
+  useEffect(() => {
+    setClockOffset(state.serverNow - Date.now());
+  }, [state.serverNow]);
+
+  useEffect(() => {
+    if (!state.hostDisconnectedSince) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [state.hostDisconnectedSince]);
 
   const isHost = currentUserId === state.hostUserId;
   const mySeatInfo = state.seats.find((s) => !s.isBot && s.userId === currentUserId) ?? null;
+
+  const hostOfflineSeconds =
+    !isHost && state.hostDisconnectedSince
+      ? Math.max(0, Math.floor((now + clockOffset - state.hostDisconnectedSince) / 1000))
+      : null;
+  const canClaimHost = hostOfflineSeconds !== null && hostOfflineSeconds >= 30;
 
   useEffect(() => {
     if (!isHost) return;
@@ -159,6 +177,12 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
                   {isMe && (
                     <span className="text-[10px] uppercase bg-teal-600 text-white font-bold px-1.5 py-0.5 rounded shrink-0">
                       Vous
+                    </span>
+                  )}
+                  {!seat.isBot && !seat.connected && !isMe && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-stone-200 text-stone-600 px-1.5 py-0.5 text-[10px] font-semibold shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-stone-400 animate-pulse" />
+                      Reconnexion…
                     </span>
                   )}
                 </div>
@@ -383,6 +407,35 @@ export const WaitingLobby: React.FC<WaitingLobbyProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Host disconnected banner: allow taking over after 30s of inactivity */}
+        {!isHost && hostOfflineSeconds !== null && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs sm:text-sm font-semibold text-amber-950 flex items-center gap-2">
+              <Crown className="w-4 h-4 text-amber-600 shrink-0" />
+              {canClaimHost ? (
+                <span>
+                  L&apos;hôte du salon est déconnecté depuis plus de 30 s. Vous pouvez prendre le
+                  relais.
+                </span>
+              ) : (
+                <span>
+                  L&apos;hôte est en cours de reconnexion… Relais possible dans{' '}
+                  <strong className="font-mono">{Math.max(1, 30 - hostOfflineSeconds)} s</strong>.
+                </span>
+              )}
+            </div>
+            {canClaimHost && (
+              <button
+                type="button"
+                onClick={() => onSend({ type: 'claim_host' })}
+                className="rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold px-4 py-2 text-xs sm:text-sm shadow-xs transition cursor-pointer shrink-0"
+              >
+                Devenir hôte
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Lobby Header */}
         <div className="rounded-3xl bg-white/95 border border-stone-200 p-5 sm:p-8 shadow-xl shadow-stone-300/25">

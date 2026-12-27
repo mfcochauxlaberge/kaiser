@@ -105,6 +105,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [partyNotice, setPartyNotice] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [wsReconnectNonce, setWsReconnectNonce] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
 
   const [tab, setTab] = useState<'leaderboard' | 'active' | 'history'>('leaderboard');
@@ -174,8 +175,8 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   // Persistent Home WebSocket for instant duo formation & indefinite salon search
   useEffect(() => {
-    setSearching(false);
-    setElapsedSeconds(0);
+    let closedByEffect = false;
+    let reconnectTimer: number | null = null;
     const ws = new WebSocket(buildMatchmakingWsUrl(targetParty.code, targetParty.create));
     wsRef.current = ws;
 
@@ -199,6 +200,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           }
           setJoinError(null);
         } else if (msg.type === 'matched') {
+          closedByEffect = true;
           onOpenGame(msg.code);
         } else if (msg.type === 'error') {
           setJoinError(msg.message);
@@ -213,13 +215,42 @@ export const HomePage: React.FC<HomePageProps> = ({
       }
     };
 
+    ws.onclose = () => {
+      if (closedByEffect) return;
+      reconnectTimer = window.setTimeout(() => {
+        setWsReconnectNonce((n) => n + 1);
+      }, 1500);
+    };
+
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        !closedByEffect &&
+        ws.readyState !== WebSocket.OPEN &&
+        ws.readyState !== WebSocket.CONNECTING
+      ) {
+        setWsReconnectNonce((n) => n + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
+      closedByEffect = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
         ws.close(1000, 'Navigation');
       }
       wsRef.current = null;
     };
-  }, [targetParty.code, targetParty.create, onOpenGame]);
+  }, [targetParty.code, targetParty.create, onOpenGame, wsReconnectNonce]);
+
+  const handleRefreshPartyCode = () => {
+    setJoinError(null);
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'refresh_party_code' }));
+    }
+  };
 
   const handleStartFindSalon = () => {
     setJoinError(null);
@@ -470,8 +501,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-stone-500">
-                          {m.isHost ? "Chef d'équipe" : 'Partenaire'}
+                        <div className="text-[11px] text-stone-500 flex items-center gap-1.5">
+                          <span>{m.isHost ? "Chef d'équipe" : 'Partenaire'}</span>
+                          {m.connected === false && m.userId !== user.id && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-stone-200/90 text-stone-600 px-1.5 py-0.5 text-[10px] font-semibold">
+                              <span className="w-1.5 h-1.5 rounded-full bg-stone-400 animate-pulse" />
+                              Reconnexion…
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -500,6 +537,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleRefreshPartyCode}
+                        disabled={!partyCode || searching}
+                        title="Générer un nouveau code d'équipe"
+                        className="p-2 rounded-xl bg-white hover:bg-stone-100 disabled:opacity-40 border border-stone-200 text-stone-600 transition cursor-pointer"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                      </button>
                       <button
                         type="button"
                         onClick={copyTeamCode}

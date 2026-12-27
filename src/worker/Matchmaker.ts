@@ -8,6 +8,8 @@ import { generateGameCode } from './auth';
 import { DEFAULT_ELO } from './elo';
 import type { Env } from './env';
 
+const PARTY_INACTIVITY_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
 interface QueueSocketMeta {
   userId: string;
   username: string;
@@ -24,30 +26,135 @@ interface QueueEntry {
   meta: QueueSocketMeta;
 }
 
+interface PersistedPartyMember {
+  userId: string;
+  username: string;
+  elo: number;
+  lastSeenAt: number;
+}
+
+interface PersistedParty {
+  code: string;
+  hostUserId: string;
+  members: PersistedPartyMember[];
+  lastActivityAt: number;
+  searching: boolean;
+  searchingSince: number | null;
+}
+
 export class Matchmaker extends DurableObject<Env> {
   private finding = false;
+  private parties: Map<string, PersistedParty> | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
   }
 
+  private async loadParties(): Promise<Map<string, PersistedParty>> {
+    if (!this.parties) {
+      const stored =
+        (await this.ctx.storage.get<Record<string, PersistedParty>>('parties')) ?? {};
+      this.parties = new Map(Object.entries(stored));
+    }
+    this.pruneExpiredParties();
+    return this.parties;
+  }
+
+  private async saveParties(): Promise<void> {
+    if (!this.parties) return;
+    const obj: Record<string, PersistedParty> = {};
+    for (const [k, v] of this.parties.entries()) {
+      obj[k] = v;
+    }
+    await this.ctx.storage.put('parties', obj);
+  }
+
+  private getConnectedUserIds(excludeWs?: WebSocket): Set<string> {
+    const connected = new Set<string>();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (excludeWs && ws === excludeWs) continue;
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
+      if (!meta || meta.matched) continue;
+      connected.add(meta.userId);
+    }
+    return connected;
+  }
+
+  private pruneExpiredParties(): boolean {
+    if (!this.parties) return false;
+    const now = Date.now();
+    const connected = this.getConnectedUserIds();
+    let changed = false;
+
+    for (const [code, party] of this.parties.entries()) {
+      const anyConnected = party.members.some((m) => connected.has(m.userId));
+      if (anyConnected) {
+        party.lastActivityAt = now;
+        continue;
+      }
+      if (now - party.lastActivityAt >= PARTY_INACTIVITY_TTL_MS || party.members.length === 0) {
+        this.parties.delete(code);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private findPartyByUser(userId: string): PersistedParty | null {
+    if (!this.parties) return null;
+    for (const party of this.parties.values()) {
+      if (party.members.some((m) => m.userId === userId)) {
+        return party;
+      }
+    }
+    return null;
+  }
+
+  private syncSocketAttachmentsForParty(party: PersistedParty): void {
+    const memberIds = new Set(party.members.map((m) => m.userId));
+    for (const ws of this.ctx.getWebSockets()) {
+      const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
+      if (!meta || meta.matched) continue;
+      if (!memberIds.has(meta.userId)) continue;
+      ws.serializeAttachment({
+        ...meta,
+        partyCode: party.code,
+        isPartyHost: meta.userId === party.hostUserId,
+        searching: party.searching,
+        searchingSince: party.searchingSince,
+      });
+    }
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    const parties = await this.loadParties();
 
     // Internal check: does a party code exist and who is in it?
     const checkMatch = url.pathname.match(/^\/check-party\/([A-Za-z0-9]+)$/);
     if (checkMatch && request.method === 'GET') {
       const code = checkMatch[1].toUpperCase();
-      const members = this.getPartyMembers(code);
+      const party = parties.get(code);
+      if (!party || party.members.length === 0) {
+        return Response.json({
+          exists: false,
+          memberCount: 0,
+          searching: false,
+          members: [],
+        });
+      }
+      const connected = this.getConnectedUserIds();
       return Response.json({
-        exists: members.length > 0,
-        memberCount: members.length,
-        searching: members.some((m) => m.meta.searching),
-        members: members.map((m) => ({
-          userId: m.meta.userId,
-          username: m.meta.username,
-          elo: m.meta.elo,
-          isHost: m.meta.isPartyHost,
+        exists: true,
+        memberCount: party.members.length,
+        searching: party.searching,
+        members: party.members.map((m) => ({
+          userId: m.userId,
+          username: m.username,
+          elo: m.elo,
+          isHost: m.userId === party.hostUserId,
+          connected: connected.has(m.userId),
         })),
       });
     }
@@ -58,7 +165,14 @@ export class Matchmaker extends DurableObject<Env> {
       const code = body.partyCode?.trim().toUpperCase();
       const gameCode = body.gameCode?.trim().toUpperCase();
       if (code && gameCode) {
-        const members = this.getPartyMembers(code);
+        const party = parties.get(code);
+        if (party) {
+          party.searching = false;
+          party.searchingSince = null;
+          party.lastActivityAt = Date.now();
+          await this.saveParties();
+        }
+        const members = this.getPartySockets(code);
         for (const m of members) {
           m.ws.serializeAttachment({ ...m.meta, matched: true, searching: false });
           this.safeSend(m.ws, { type: 'matched', code: gameCode });
@@ -93,15 +207,12 @@ export class Matchmaker extends DurableObject<Env> {
 
     const partyParam = (url.searchParams.get('party') ?? 'NEW').trim().toUpperCase();
     const createIfMissing = url.searchParams.get('create') === '1';
+    const now = Date.now();
 
-    // Close any previous duplicate home/party socket for the same user
-    const affectedPartyCodes = new Set<string>();
+    // Close any previous duplicate home/party socket for the same user (without leaving their persisted party!)
     for (const existingWs of this.ctx.getWebSockets()) {
       const meta = existingWs.deserializeAttachment() as QueueSocketMeta | null;
       if (meta && meta.userId === userId) {
-        if (meta.partyCode && !meta.matched) {
-          affectedPartyCodes.add(meta.partyCode);
-        }
         existingWs.serializeAttachment({ ...meta, matched: true, searching: false });
         try {
           existingWs.close(1000, 'Nouvelle connexion');
@@ -115,93 +226,98 @@ export class Matchmaker extends DurableObject<Env> {
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
 
-    let partyCode: string;
-    let isPartyHost = false;
+    const rejectSocket = (message: string, closeReason: string) => {
+      server.serializeAttachment({
+        userId,
+        username,
+        elo,
+        partyCode: '',
+        isPartyHost: false,
+        searching: false,
+        searchingSince: null,
+        matched: true,
+      } satisfies QueueSocketMeta);
+      this.safeSend(server, { type: 'error', message });
+      try {
+        server.close(1000, closeReason);
+      } catch {
+        // ignore
+      }
+      return new Response(null, { status: 101, webSocket: client });
+    };
+
+    let targetParty: PersistedParty;
 
     if (partyParam === 'NEW' || partyParam === '') {
-      partyCode = this.generateUniquePartyCode();
-      isPartyHost = true;
+      // Reuse the user's existing active party (within 30 min inactivity TTL) if they have one!
+      const existing = this.findPartyByUser(userId);
+      if (existing) {
+        const me = existing.members.find((m) => m.userId === userId);
+        if (me) {
+          me.username = username;
+          me.elo = elo;
+          me.lastSeenAt = now;
+        }
+        existing.lastActivityAt = now;
+        targetParty = existing;
+      } else {
+        const code = this.generateUniquePartyCode();
+        targetParty = {
+          code,
+          hostUserId: userId,
+          members: [{ userId, username, elo, lastSeenAt: now }],
+          lastActivityAt: now,
+          searching: false,
+          searchingSince: null,
+        };
+        parties.set(code, targetParty);
+      }
     } else {
-      partyCode = partyParam;
-      const existingMembers = this.getPartyMembers(partyCode);
-      if (existingMembers.length === 0) {
+      const requested = parties.get(partyParam);
+      if (!requested || requested.members.length === 0) {
         if (createIfMissing) {
-          isPartyHost = true;
-        } else {
-          server.serializeAttachment({
-            userId,
-            username,
-            elo,
-            partyCode: '',
-            isPartyHost: false,
+          // Remove from any previous solo party if different
+          const prev = this.findPartyByUser(userId);
+          if (prev && prev.code !== partyParam) {
+            await this.removeMemberFromParty(prev.code, userId, username);
+          }
+          targetParty = {
+            code: partyParam,
+            hostUserId: userId,
+            members: [{ userId, username, elo, lastSeenAt: now }],
+            lastActivityAt: now,
             searching: false,
             searchingSince: null,
-            matched: true,
-          } satisfies QueueSocketMeta);
-          this.safeSend(server, {
-            type: 'error',
-            message: "Cette équipe n'existe pas ou a été fermée.",
-          });
-          try {
-            server.close(1000, 'Équipe introuvable');
-          } catch {
-            // ignore
-          }
-          for (const oldCode of affectedPartyCodes) {
-            this.handlePartyMemberLeft(oldCode, username);
-          }
-          return new Response(null, { status: 101, webSocket: client });
+          };
+          parties.set(partyParam, targetParty);
+        } else {
+          return rejectSocket("Cette équipe n'existe pas ou a été fermée.", 'Équipe introuvable');
         }
-      } else if (existingMembers.length >= 2) {
-        server.serializeAttachment({
-          userId,
-          username,
-          elo,
-          partyCode: '',
-          isPartyHost: false,
-          searching: false,
-          searchingSince: null,
-          matched: true,
-        } satisfies QueueSocketMeta);
-        this.safeSend(server, {
-          type: 'error',
-          message: 'Cette équipe est déjà complète (2/2).',
-        });
-        try {
-          server.close(1000, 'Équipe complète');
-        } catch {
-          // ignore
-        }
-        for (const oldCode of affectedPartyCodes) {
-          this.handlePartyMemberLeft(oldCode, username);
-        }
-        return new Response(null, { status: 101, webSocket: client });
-      } else if (existingMembers.some((m) => m.meta.searching)) {
-        server.serializeAttachment({
-          userId,
-          username,
-          elo,
-          partyCode: '',
-          isPartyHost: false,
-          searching: false,
-          searchingSince: null,
-          matched: true,
-        } satisfies QueueSocketMeta);
-        this.safeSend(server, {
-          type: 'error',
-          message: 'Cette équipe est déjà en recherche de salon.',
-        });
-        try {
-          server.close(1000, 'Équipe en recherche');
-        } catch {
-          // ignore
-        }
-        for (const oldCode of affectedPartyCodes) {
-          this.handlePartyMemberLeft(oldCode, username);
-        }
-        return new Response(null, { status: 101, webSocket: client });
       } else {
-        isPartyHost = false;
+        const alreadyMember = requested.members.find((m) => m.userId === userId);
+        if (alreadyMember) {
+          alreadyMember.username = username;
+          alreadyMember.elo = elo;
+          alreadyMember.lastSeenAt = now;
+          requested.lastActivityAt = now;
+          targetParty = requested;
+        } else if (requested.members.length >= 2) {
+          return rejectSocket('Cette équipe est déjà complète (2/2).', 'Équipe complète');
+        } else if (requested.searching) {
+          return rejectSocket(
+            'Cette équipe est déjà en recherche de salon.',
+            'Équipe en recherche'
+          );
+        } else {
+          // Leaving any previous party to join this teammate's party
+          const prev = this.findPartyByUser(userId);
+          if (prev && prev.code !== requested.code) {
+            await this.removeMemberFromParty(prev.code, userId, username);
+          }
+          requested.members.push({ userId, username, elo, lastSeenAt: now });
+          requested.lastActivityAt = now;
+          targetParty = requested;
+        }
       }
     }
 
@@ -209,20 +325,15 @@ export class Matchmaker extends DurableObject<Env> {
       userId,
       username,
       elo,
-      partyCode,
-      isPartyHost,
-      searching: false,
-      searchingSince: null,
+      partyCode: targetParty.code,
+      isPartyHost: targetParty.hostUserId === userId,
+      searching: targetParty.searching,
+      searchingSince: targetParty.searchingSince,
     };
     server.serializeAttachment(meta);
 
-    for (const oldCode of affectedPartyCodes) {
-      if (oldCode !== partyCode) {
-        this.handlePartyMemberLeft(oldCode, username);
-      }
-    }
-
-    this.broadcastPartyState(partyCode);
+    await this.saveParties();
+    this.broadcastPartyState(targetParty.code);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -233,24 +344,78 @@ export class Matchmaker extends DurableObject<Env> {
       const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
       if (!meta || meta.matched) return;
 
-      if (msg.type === 'ping') return;
+      const parties = await this.loadParties();
+      const now = Date.now();
+
+      if (msg.type === 'ping') {
+        const party = parties.get(meta.partyCode);
+        if (party) {
+          party.lastActivityAt = now;
+          const me = party.members.find((m) => m.userId === meta.userId);
+          if (me) me.lastSeenAt = now;
+        }
+        return;
+      }
 
       if (msg.type === 'cancel') {
+        // Explicit disconnect without leaving the persisted party
         ws.serializeAttachment({ ...meta, matched: true, searching: false });
         try {
           ws.close(1000, 'Fermé');
         } catch {
           // ignore
         }
-        if (meta.partyCode) {
-          this.handlePartyMemberLeft(meta.partyCode, meta.username, ws);
+        return;
+      }
+
+      if (msg.type === 'refresh_party_code') {
+        const party = parties.get(meta.partyCode);
+        if (!party) return;
+        if (party.hostUserId !== meta.userId) {
+          this.safeSend(ws, {
+            type: 'error',
+            message: "Seul le chef d'équipe peut rafraîchir le code.",
+          });
+          return;
         }
+        if (party.searching) {
+          this.safeSend(ws, {
+            type: 'error',
+            message: 'Annulez la recherche avant de changer le code.',
+          });
+          return;
+        }
+
+        const oldCode = party.code;
+        const newCode = this.generateUniquePartyCode();
+        parties.delete(oldCode);
+        party.code = newCode;
+        party.lastActivityAt = now;
+        parties.set(newCode, party);
+
+        this.syncSocketAttachmentsForParty(party);
+        await this.saveParties();
+        this.broadcastPartyState(newCode, "Nouveau code d'équipe généré.");
         return;
       }
 
       if (msg.type === 'leave_party') {
         const oldCode = meta.partyCode;
+        if (oldCode) {
+          await this.removeMemberFromParty(oldCode, meta.userId, meta.username, ws);
+        }
+
+        // Create a brand-new solo party with a fresh code for the leaving user
         const newCode = this.generateUniquePartyCode();
+        const freshParty: PersistedParty = {
+          code: newCode,
+          hostUserId: meta.userId,
+          members: [{ userId: meta.userId, username: meta.username, elo: meta.elo, lastSeenAt: now }],
+          lastActivityAt: now,
+          searching: false,
+          searchingSince: null,
+        };
+        parties.set(newCode, freshParty);
         ws.serializeAttachment({
           ...meta,
           partyCode: newCode,
@@ -258,48 +423,48 @@ export class Matchmaker extends DurableObject<Env> {
           searching: false,
           searchingSince: null,
         });
-        if (oldCode) {
-          this.handlePartyMemberLeft(oldCode, meta.username, ws);
-        }
+        await this.saveParties();
         this.broadcastPartyState(newCode);
         return;
       }
 
       if (msg.type === 'start_party_queue') {
-        if (!meta.partyCode) return;
-        const members = this.getPartyMembers(meta.partyCode);
-        if (members.length === 0) return;
-        if (members.length > 1 && !meta.isPartyHost) {
+        const party = parties.get(meta.partyCode);
+        if (!party || party.members.length === 0) return;
+        if (party.members.length > 1 && party.hostUserId !== meta.userId) {
           this.safeSend(ws, {
             type: 'error',
             message: "Seul le chef d'équipe peut lancer la recherche.",
           });
           return;
         }
-        const now = Date.now();
-        for (const m of members) {
-          m.ws.serializeAttachment({
-            ...m.meta,
-            searching: true,
-            searchingSince: now,
+        const connected = this.getConnectedUserIds();
+        if (party.members.some((m) => !connected.has(m.userId))) {
+          this.safeSend(ws, {
+            type: 'error',
+            message: 'Votre partenaire est en cours de reconnexion. Attendez son retour.',
           });
+          return;
         }
-        this.broadcastPartyState(meta.partyCode);
+        party.searching = true;
+        party.searchingSince = now;
+        party.lastActivityAt = now;
+        this.syncSocketAttachmentsForParty(party);
+        await this.saveParties();
+        this.broadcastPartyState(party.code);
         await this.tryFindSalons();
         return;
       }
 
       if (msg.type === 'cancel_party_queue') {
-        if (!meta.partyCode) return;
-        const members = this.getPartyMembers(meta.partyCode);
-        for (const m of members) {
-          m.ws.serializeAttachment({
-            ...m.meta,
-            searching: false,
-            searchingSince: null,
-          });
-        }
-        this.broadcastPartyState(meta.partyCode, `Recherche annulée par ${meta.username}.`);
+        const party = parties.get(meta.partyCode);
+        if (!party) return;
+        party.searching = false;
+        party.searchingSince = null;
+        party.lastActivityAt = now;
+        this.syncSocketAttachmentsForParty(party);
+        await this.saveParties();
+        this.broadcastPartyState(party.code, `Recherche annulée par ${meta.username}.`);
       }
     } catch {
       // ignore malformed messages
@@ -310,8 +475,27 @@ export class Matchmaker extends DurableObject<Env> {
     const meta = ws.deserializeAttachment() as QueueSocketMeta | null;
     if (meta && !meta.matched) {
       ws.serializeAttachment({ ...meta, matched: true, searching: false });
-      if (meta.partyCode) {
-        this.handlePartyMemberLeft(meta.partyCode, meta.username, ws);
+      const parties = await this.loadParties();
+      const party = meta.partyCode ? parties.get(meta.partyCode) : null;
+      if (party) {
+        const now = Date.now();
+        const me = party.members.find((m) => m.userId === meta.userId);
+        if (me) me.lastSeenAt = now;
+        party.lastActivityAt = now;
+        const wasSearching = party.searching;
+        if (wasSearching) {
+          party.searching = false;
+          party.searchingSince = null;
+          this.syncSocketAttachmentsForParty(party);
+        }
+        await this.saveParties();
+        // Keep the member & code intact! Broadcast updated connection status to teammate.
+        this.broadcastPartyState(
+          party.code,
+          wasSearching ? `Recherche mise en pause (${meta.username} déconnecté).` : undefined,
+          undefined,
+          ws
+        );
       }
     }
     try {
@@ -326,6 +510,7 @@ export class Matchmaker extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    await this.loadParties();
     await this.tryFindSalons();
   }
 
@@ -338,11 +523,10 @@ export class Matchmaker extends DurableObject<Env> {
   }
 
   private generateUniquePartyCode(): string {
-    const activeCodes = new Set(
-      this.getActiveSockets()
-        .map((e) => e.meta.partyCode)
-        .filter((c): c is string => Boolean(c))
-    );
+    const activeCodes = new Set<string>(this.parties ? this.parties.keys() : []);
+    for (const e of this.getActiveSockets()) {
+      if (e.meta.partyCode) activeCodes.add(e.meta.partyCode);
+    }
     let code = generateGameCode();
     for (let i = 0; i < 10 && activeCodes.has(code); i++) {
       code = generateGameCode();
@@ -365,54 +549,88 @@ export class Matchmaker extends DurableObject<Env> {
     return entries;
   }
 
-  private getPartyMembers(partyCode: string, excludeWs?: WebSocket): QueueEntry[] {
+  private getPartySockets(partyCode: string, excludeWs?: WebSocket): QueueEntry[] {
     const members = this.getActiveSockets(excludeWs).filter((e) => e.meta.partyCode === partyCode);
     members.sort((a, b) => Number(b.meta.isPartyHost) - Number(a.meta.isPartyHost));
     return members;
   }
 
-  private handlePartyMemberLeft(
+  /**
+   * Voluntarily removes a member from a party.
+   * When a teammate leaves, rotate the remaining member's party code to a new code so the old code is invalidated.
+   */
+  private async removeMemberFromParty(
     partyCode: string,
+    departedUserId: string,
     departedUsername: string,
     excludeWs?: WebSocket
-  ): void {
-    const remaining = this.getPartyMembers(partyCode, excludeWs);
-    if (remaining.length === 0) return;
+  ): Promise<void> {
+    const parties = await this.loadParties();
+    const party = parties.get(partyCode);
+    if (!party) return;
 
-    for (let i = 0; i < remaining.length; i++) {
-      const m = remaining[i];
-      m.ws.serializeAttachment({
-        ...m.meta,
-        searching: false,
-        searchingSince: null,
-        isPartyHost: i === 0,
-      });
+    party.members = party.members.filter((m) => m.userId !== departedUserId);
+    parties.delete(partyCode);
+
+    if (party.members.length === 0) {
+      await this.saveParties();
+      return;
     }
-    this.broadcastPartyState(partyCode, `${departedUsername} a quitté l'équipe.`);
+
+    // Rotate code for the remaining teammate so the old shared code is invalidated
+    const rotatedCode = this.generateUniquePartyCode();
+    party.code = rotatedCode;
+    party.hostUserId = party.members[0].userId;
+    party.searching = false;
+    party.searchingSince = null;
+    party.lastActivityAt = Date.now();
+    parties.set(rotatedCode, party);
+
+    this.syncSocketAttachmentsForParty(party);
+    await this.saveParties();
+    this.broadcastPartyState(
+      rotatedCode,
+      `${departedUsername} a quitté l'équipe. Nouveau code généré.`,
+      undefined,
+      excludeWs
+    );
   }
 
-  private broadcastPartyState(partyCode: string, notice?: string, searchingCount?: number): void {
-    const members = this.getPartyMembers(partyCode);
-    if (members.length === 0) return;
+  private broadcastPartyState(
+    partyCode: string,
+    notice?: string,
+    searchingCount?: number,
+    excludeWs?: WebSocket
+  ): void {
+    const party = this.parties?.get(partyCode);
+    if (!party || party.members.length === 0) return;
 
-    const memberInfos: PartyMemberInfo[] = members.map((m) => ({
-      userId: m.meta.userId,
-      username: m.meta.username,
-      elo: m.meta.elo,
-      isHost: m.meta.isPartyHost,
+    const connected = this.getConnectedUserIds(excludeWs);
+    const orderedMembers = [...party.members].sort(
+      (a, b) => Number(b.userId === party.hostUserId) - Number(a.userId === party.hostUserId)
+    );
+
+    const memberInfos: PartyMemberInfo[] = orderedMembers.map((m) => ({
+      userId: m.userId,
+      username: m.username,
+      elo: m.elo,
+      isHost: m.userId === party.hostUserId,
+      connected: connected.has(m.userId),
     }));
-    const searching = members.every((m) => m.meta.searching);
-    const since = members[0].meta.searchingSince;
-    const elapsedSeconds =
-      searching && since ? Math.max(0, Math.floor((Date.now() - since) / 1000)) : 0;
 
-    for (const m of members) {
+    const elapsedSeconds =
+      party.searching && party.searchingSince
+        ? Math.max(0, Math.floor((Date.now() - party.searchingSince) / 1000))
+        : 0;
+
+    const sockets = this.getPartySockets(partyCode, excludeWs);
+    for (const m of sockets) {
       this.safeSend(m.ws, {
         type: 'party',
-        partyCode,
+        partyCode: party.code,
         members: memberInfos,
-        isHost: m.meta.isPartyHost,
-        searching,
+        isHost: m.meta.userId === party.hostUserId,
+        searching: party.searching,
         elapsedSeconds,
         searchingCount,
         notice,
@@ -425,6 +643,7 @@ export class Matchmaker extends DurableObject<Env> {
     this.finding = true;
 
     try {
+      const parties = await this.loadParties();
       const active = this.getActiveSockets().filter((e) => e.meta.searching && e.meta.partyCode);
       if (active.length === 0) return;
 
@@ -483,6 +702,12 @@ export class Matchmaker extends DurableObject<Env> {
         }
 
         if (assignedCode) {
+          const persisted = parties.get(party.partyCode);
+          if (persisted) {
+            persisted.searching = false;
+            persisted.searchingSince = null;
+            persisted.lastActivityAt = Date.now();
+          }
           for (const m of party.members) {
             m.ws.serializeAttachment({ ...m.meta, matched: true, searching: false });
             this.safeSend(m.ws, { type: 'matched', code: assignedCode });
@@ -496,6 +721,8 @@ export class Matchmaker extends DurableObject<Env> {
           stillSearching.push(party);
         }
       }
+
+      await this.saveParties();
 
       // Broadcast updated elapsed search time & keep searching indefinitely every 2s
       if (stillSearching.length > 0) {

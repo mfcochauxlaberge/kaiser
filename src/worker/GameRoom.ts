@@ -66,6 +66,7 @@ interface InternalRoomState {
   appearance: CardAppearance;
   hostUserId: string;
   hostUsername: string;
+  hostDisconnectedSince?: number | null;
   seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
   roundNumber: number;
   phase: RoundPhase | null;
@@ -109,6 +110,7 @@ interface InternalRoomState {
     | 'claim_end'
     | 'round_end'
     | 'lobby_empty_cleanup'
+    | 'host_disconnect_grace'
     | null;
   pendingAlarmAt: number | null;
   userBidStats: Record<string, { bidsWon: number; bidsMade: number }>;
@@ -372,6 +374,10 @@ export class GameRoom extends DurableObject<Env> {
       if (room.isPrivate && !body.allowPrivate) {
         return Response.json({ ok: false, error: 'Ce salon est privé.' }, { status: 403 });
       }
+      // Never drop public matchmaking players into an empty salon during its 5-min grace window
+      if (!body.allowPrivate && this.getConnectedHumanUsers().length === 0) {
+        return Response.json({ ok: false, error: 'Salon temporairement vide.' }, { status: 409 });
+      }
       const players = body.players ?? [];
       if (players.length === 0 || players.length > 2) {
         return Response.json({ ok: false, error: 'Nombre de joueurs invalide.' }, { status: 400 });
@@ -500,6 +506,23 @@ export class GameRoom extends DurableObject<Env> {
       server.serializeAttachment(meta);
 
       this.refreshConnectionFlags();
+      if (room.status === 'waiting') {
+        // Cancel empty-lobby cleanup timer as soon as any human connects
+        if (room.pendingAlarmKind === 'lobby_empty_cleanup') {
+          room.pendingAlarmKind = null;
+          room.pendingAlarmAt = null;
+          await this.ctx.storage.deleteAlarm();
+        }
+        // Host returned: clear disconnect timestamp and grace alarm
+        if (userId === room.hostUserId && room.hostDisconnectedSince) {
+          room.hostDisconnectedSince = null;
+          if (room.pendingAlarmKind === 'host_disconnect_grace') {
+            room.pendingAlarmKind = null;
+            room.pendingAlarmAt = null;
+            await this.ctx.storage.deleteAlarm();
+          }
+        }
+      }
       await this.saveRoom();
       this.broadcastState();
 
@@ -626,6 +649,15 @@ export class GameRoom extends DurableObject<Env> {
         if (connectedHumans.length === 0) {
           await this.deleteWaitingRoom();
         }
+      }
+      return;
+    }
+
+    if (kind === 'host_disconnect_grace') {
+      if (room.status === 'waiting') {
+        this.refreshConnectionFlags();
+        await this.saveRoom();
+        this.broadcastState();
       }
       return;
     }
@@ -895,6 +927,42 @@ export class GameRoom extends DurableObject<Env> {
         await this.syncPlayersToD1();
         this.broadcastState();
         if (!room.isPrivate) await this.notifyMatchmakerPublicRoom();
+        return;
+      }
+
+      if (msg.type === 'claim_host') {
+        if (meta.userId === room.hostUserId) return;
+        const connectedHumans = this.getConnectedHumanUsers();
+        const hostStillConnected = connectedHumans.some((h) => h.userId === room.hostUserId);
+        if (hostStillConnected) {
+          this.sendError(ws, "L'hôte du salon est toujours connecté.");
+          return;
+        }
+        const elapsed =
+          room.hostDisconnectedSince != null ? Date.now() - room.hostDisconnectedSince : 0;
+        if (elapsed < 30_000) {
+          const waitSec = Math.ceil((30_000 - elapsed) / 1000);
+          this.sendError(
+            ws,
+            `Patientez encore ${waitSec} s avant de pouvoir reprendre le rôle d'hôte.`
+          );
+          return;
+        }
+
+        room.hostUserId = meta.userId;
+        room.hostUsername = meta.username;
+        room.hostDisconnectedSince = null;
+        if (room.pendingAlarmKind === 'host_disconnect_grace') {
+          room.pendingAlarmKind = null;
+          room.pendingAlarmAt = null;
+          await this.ctx.storage.deleteAlarm();
+        }
+        room.lastActionText = `${meta.username} est maintenant le créateur du salon.`;
+        await this.env.DB.prepare('UPDATE games SET host_user_id = ? WHERE id = ?')
+          .bind(meta.userId, room.gameId)
+          .run();
+        await this.saveRoom();
+        this.broadcastState();
         return;
       }
 
@@ -1614,6 +1682,7 @@ export class GameRoom extends DurableObject<Env> {
       mode: room.mode ?? 'competitive',
       status: room.status,
       hostUserId: room.hostUserId,
+      hostDisconnectedSince: room.hostDisconnectedSince ?? null,
       isPrivate: room.isPrivate ?? true,
       appearance: room.appearance ?? 'classic',
       targetScore: TARGET_SCORE,
@@ -1722,31 +1791,45 @@ export class GameRoom extends DurableObject<Env> {
     }
 
     // If no humans remain connected in the waiting room:
+    // Keep the salon alive for 5 minutes before deleting it so brief disconnects/refreshes never lose the code!
     if (connectedHumans.length === 0) {
-      if (explicitLeave) {
-        await this.deleteWaitingRoom();
-        return;
+      if (departedUserId === room.hostUserId && !explicitLeave && !room.hostDisconnectedSince) {
+        room.hostDisconnectedSince = Date.now();
       }
-      // Schedule a 12s grace period for accidental refreshes before deleting empty lobby
-      const cleanupAt = Date.now() + 12_000;
+      const cleanupAt = Date.now() + 5 * 60 * 1000;
       room.pendingAlarmKind = 'lobby_empty_cleanup';
       room.pendingAlarmAt = cleanupAt;
       await this.ctx.storage.setAlarm(cleanupAt);
       await this.saveRoom();
+      await this.syncPlayersToD1();
       return;
     }
 
-    // Transfer host randomly to another connected human if the host departed
+    // Host handling when other humans are still connected:
     if (departedUserId === room.hostUserId) {
-      const rand = new Uint32Array(1);
-      crypto.getRandomValues(rand);
-      const nextHost = connectedHumans[rand[0] % connectedHumans.length];
-      room.hostUserId = nextHost.userId;
-      room.hostUsername = nextHost.username;
-      room.lastActionText = `${nextHost.username} est maintenant le créateur du salon.`;
-      await this.env.DB.prepare('UPDATE games SET host_user_id = ? WHERE id = ?')
-        .bind(nextHost.userId, room.gameId)
-        .run();
+      if (explicitLeave) {
+        // Voluntary leave: transfer host immediately to another connected human
+        const rand = new Uint32Array(1);
+        crypto.getRandomValues(rand);
+        const nextHost = connectedHumans[rand[0] % connectedHumans.length];
+        room.hostUserId = nextHost.userId;
+        room.hostUsername = nextHost.username;
+        room.hostDisconnectedSince = null;
+        room.lastActionText = `${nextHost.username} est maintenant le créateur du salon.`;
+        await this.env.DB.prepare('UPDATE games SET host_user_id = ? WHERE id = ?')
+          .bind(nextHost.userId, room.gameId)
+          .run();
+      } else {
+        // Disconnection / inactivity: keep the host in place, but allow others to claim host after 30s
+        const now = Date.now();
+        if (!room.hostDisconnectedSince) {
+          room.hostDisconnectedSince = now;
+        }
+        const graceAt = room.hostDisconnectedSince + 30_000;
+        room.pendingAlarmKind = 'host_disconnect_grace';
+        room.pendingAlarmAt = graceAt;
+        await this.ctx.storage.setAlarm(graceAt);
+      }
     }
 
     await this.saveRoom();

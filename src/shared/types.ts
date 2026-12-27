@@ -128,6 +128,7 @@ export interface PublicGameState {
   mode: GameMode;
   status: GameStatus;
   hostUserId: string;
+  hostDisconnectedSince?: number | null;
   isPrivate: boolean;
   appearance: CardAppearance;
   targetScore: number; // 40
@@ -280,6 +281,7 @@ export interface PartyMemberInfo {
   username: string;
   elo: number;
   isHost: boolean;
+  connected?: boolean;
 }
 
 export type MatchmakerServerMessage =
@@ -310,6 +312,7 @@ export type MatchmakerClientMessage =
   | { type: 'start_party_queue' }
   | { type: 'cancel_party_queue' }
   | { type: 'leave_party' }
+  | { type: 'refresh_party_code' }
   | { type: 'ping' };
 
 export interface GameListItem {
@@ -344,6 +347,7 @@ export type ClientMessage =
   | { type: 'toggle_ready' }
   | { type: 'set_privacy'; isPrivate: boolean }
   | { type: 'kick_player'; seat: SeatIndex }
+  | { type: 'claim_host' }
   | { type: 'leave_lobby' }
   | { type: 'start_game' }
   | { type: 'bid'; pass: boolean; amount?: number; noTrump?: boolean }
