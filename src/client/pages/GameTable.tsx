@@ -930,7 +930,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Top seat played card */}
                 {getTrickCardForSeat(topSeat) && (
                   <div
-                    style={{ marginTop: 'calc(var(--trick-h) * -0.56)' }}
+                    style={{ marginTop: 'calc(var(--trick-offset-y) * -1)' }}
                     className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
                   >
                     <div className="animate-card-in">
@@ -948,7 +948,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Bottom seat played card */}
                 {getTrickCardForSeat(bottomSeat) && (
                   <div
-                    style={{ marginTop: 'calc(var(--trick-h) * 0.56)' }}
+                    style={{ marginTop: 'var(--trick-offset-y)' }}
                     className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
                   >
                     <div className="animate-card-in">
@@ -966,7 +966,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Left (Ouest) played card — proportional offset from CENTER */}
                 {getTrickCardForSeat(leftSeat) && (
                   <div
-                    style={{ marginLeft: 'calc(var(--trick-w) * -0.88)' }}
+                    style={{ marginLeft: 'calc(var(--trick-offset-x) * -1)' }}
                     className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
                   >
                     <div className="animate-card-in">
@@ -984,7 +984,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 {/* Right (Est) played card — proportional offset from CENTER */}
                 {getTrickCardForSeat(rightSeat) && (
                   <div
-                    style={{ marginLeft: 'calc(var(--trick-w) * 0.88)' }}
+                    style={{ marginLeft: 'var(--trick-offset-x)' }}
                     className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10"
                   >
                     <div className="animate-card-in">

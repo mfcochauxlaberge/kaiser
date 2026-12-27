@@ -35,8 +35,10 @@
 
 .kaiser-tabletop {
   container-type: size;
-  --trick-w: clamp(66px, min(14.5cqw, 15.2cqh), 130px);
+  --trick-w: clamp(78px, min(21cqw, 16cqh), 136px);
   --trick-h: calc(var(--trick-w) * 1.42);
+  --trick-offset-x: calc(var(--trick-w) * 0.8);
+  --trick-offset-y: calc(var(--trick-h) * 0.54);
   --fan-w: clamp(66px, min(18.5cqw, 16.5cqh), 142px);
   --fan-h: calc(var(--fan-w) * 1.42);
   --fan-overlap: calc(var(--fan-w) * -0.42);
@@ -44,6 +46,9 @@
 
 @media (min-width: 640px) {
   .kaiser-tabletop {
+    --trick-w: clamp(84px, min(16cqw, 16.5cqh), 136px);
+    --trick-offset-x: calc(var(--trick-w) * 0.86);
+    --trick-offset-y: calc(var(--trick-h) * 0.56);
     --fan-w: clamp(72px, min(16.4cqw, 17.2cqh), 142px);
     --fan-overlap: calc(var(--fan-w) * -0.35);
   }
