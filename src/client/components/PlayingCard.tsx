@@ -93,7 +93,7 @@ const TRUMP_FULLBLEED_WASH: Record<Suit, string> = {
 
 interface PlayingCardProps {
   card: Card;
-  size?: 'xs' | 'sm' | 'md' | 'fan' | 'trick';
+  size?: 'xs' | 'sm' | 'md' | 'fan' | 'trick' | 'claim';
   playable?: boolean;
   disabled?: boolean;
   highlighted?: boolean;
@@ -110,6 +110,7 @@ const SIZE_CLASSES = {
   md: 'w-[62px] h-[88px] sm:w-[76px] sm:h-[108px] rounded-xl',
   fan: 'w-[var(--fan-w,84px)] h-[var(--fan-h,120px)] rounded-xl',
   trick: 'w-[var(--trick-w,70px)] h-[var(--trick-h,100px)] rounded-xl',
+  claim: 'w-[var(--claim-w,68px)] h-[var(--claim-h,96px)] rounded-xl',
 };
 
 export const PlayingCard: React.FC<PlayingCardProps> = ({
@@ -274,8 +275,13 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     );
   }
 
-  const isFluidSize = size === 'fan' || size === 'trick';
-  const fluidWidthVar = size === 'fan' ? 'var(--fan-w, 84px)' : 'var(--trick-w, 70px)';
+  const isFluidSize = size === 'fan' || size === 'trick' || size === 'claim';
+  const fluidWidthVar =
+    size === 'fan'
+      ? 'var(--fan-w, 84px)'
+      : size === 'claim'
+        ? 'var(--claim-w, 68px)'
+        : 'var(--trick-w, 70px)';
   const fluidDigitFontSize = isFluidSize ? `clamp(12px, calc(${fluidWidthVar} * 0.21), 26px)` : undefined;
   const fluidCornerEmblemStyle: React.CSSProperties | undefined = isFluidSize
     ? {

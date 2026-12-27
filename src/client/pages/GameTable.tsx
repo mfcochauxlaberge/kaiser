@@ -1022,26 +1022,26 @@ export const GameTable: React.FC<GameTableProps> = ({
                       [
                         {
                           seat: topSeat,
-                          posClass: '-mt-[64px] sm:-mt-[78px]',
+                          offsetStyle: { marginTop: 'calc(var(--claim-offset-y) * -1)' },
                           horizontal: true,
                         },
                         {
                           seat: bottomSeat,
-                          posClass: 'mt-[64px] sm:mt-[78px]',
+                          offsetStyle: { marginTop: 'var(--claim-offset-y)' },
                           horizontal: true,
                         },
                         {
                           seat: leftSeat,
-                          posClass: '-ml-[76px] sm:-ml-[112px]',
+                          offsetStyle: { marginLeft: 'calc(var(--claim-offset-x) * -1)' },
                           horizontal: false,
                         },
                         {
                           seat: rightSeat,
-                          posClass: 'ml-[76px] sm:ml-[112px]',
+                          offsetStyle: { marginLeft: 'var(--claim-offset-x)' },
                           horizontal: false,
                         },
                       ] as const
-                    ).map(({ seat, posClass, horizontal }) => {
+                    ).map(({ seat, offsetStyle, horizontal }) => {
                       const seatCards = state.claimedPile.filter((c) => c.seat === seat);
                       if (seatCards.length === 0) return null;
                       const isDominant = state.claimedBySeat === seat;
@@ -1050,8 +1050,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                       return (
                         <div
                           key={seat}
-                          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${posClass}`}
-                          style={{ zIndex: isDominant ? 30 : 20 }}
+                          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+                          style={{ ...offsetStyle, zIndex: isDominant ? 30 : 20 }}
                         >
                           <div className="relative flex items-center justify-center">
                             {seatCards.map((item, idx) => {
@@ -1070,7 +1070,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                                   <div className="animate-card-in">
                                     <PlayingCard
                                       card={item.card}
-                                      size="sm"
+                                      size="claim"
                                       highlighted={isDominant}
                                       appearance={state.appearance}
                                       isTrump={state.trumpSuit === item.card.suit}
