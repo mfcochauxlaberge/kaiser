@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -12,6 +12,7 @@ import {
   History,
   Link2,
   ListOrdered,
+  Loader2,
   Sparkles,
   Swords,
   TrendingDown,
@@ -25,6 +26,7 @@ import {
   getRankForElo,
 } from '../../shared/ranks';
 import {
+  type Card,
   type ClientMessage,
   type CompletedTrick,
   GAME_EMOJIS,
@@ -83,6 +85,39 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [mobileDrawerTab, setMobileDrawerTab] = useState<'scores' | 'tricks' | null>(null);
   const [collectingTrick, setCollectingTrick] = useState(false);
 
+  // Optimistic flying card state: glides smoothly from hand to center while awaiting server confirmation
+  const [pendingPlay, setPendingPlay] = useState<{
+    card: Card;
+    roundNumber: number;
+    trickNumber: number;
+    deltaX: number;
+    deltaY: number;
+    startScale: number;
+    startAngle: number;
+    started: boolean;
+    arrived: boolean;
+    zIndex: number;
+  } | null>(null);
+  const bottomTrickSlotRef = useRef<HTMLDivElement | null>(null);
+  const handCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const recentlyAnimatedCardIdRef = useRef<string | null>(null);
+  const pendingTimersRef = useRef<{ arrive?: number; safety?: number; raf?: number }>({});
+
+  const clearPendingTimers = () => {
+    if (pendingTimersRef.current.raf !== undefined) {
+      window.cancelAnimationFrame(pendingTimersRef.current.raf);
+    }
+    if (pendingTimersRef.current.arrive !== undefined) {
+      window.clearTimeout(pendingTimersRef.current.arrive);
+    }
+    if (pendingTimersRef.current.safety !== undefined) {
+      window.clearTimeout(pendingTimersRef.current.safety);
+    }
+    pendingTimersRef.current = {};
+  };
+
+  useEffect(() => () => clearPendingTimers(), []);
+
   useEffect(() => {
     setClockOffset(state.serverNow - Date.now());
   }, [state.serverNow]);
@@ -91,6 +126,102 @@ export const GameTable: React.FC<GameTableProps> = ({
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
   }, []);
+
+  // Clear optimistic card once it has finished gliding AND server confirmed (or phase/round moved on)
+  useEffect(() => {
+    if (!pendingPlay) return;
+    const viewerSeat: SeatIndex = state.mySeat ?? 0;
+    const serverConfirmed =
+      state.currentTrick.some(
+        (t) => t.seat === viewerSeat && t.card.id === pendingPlay.card.id
+      ) ||
+      !state.myHand.some((c) => c.id === pendingPlay.card.id);
+
+    const trickMovedOn =
+      state.roundNumber !== pendingPlay.roundNumber ||
+      state.trickNumber !== pendingPlay.trickNumber ||
+      state.phase === 'claim_end' ||
+      state.phase === 'round_end' ||
+      state.phase === 'game_over';
+
+    if (trickMovedOn || (serverConfirmed && pendingPlay.arrived)) {
+      clearPendingTimers();
+      setPendingPlay(null);
+    }
+  }, [
+    pendingPlay,
+    state.currentTrick,
+    state.myHand,
+    state.roundNumber,
+    state.trickNumber,
+    state.phase,
+    state.mySeat,
+  ]);
+
+  // Clear recentlyAnimatedCardId once trick finishes
+  useEffect(() => {
+    if (state.currentTrick.length === 0) {
+      recentlyAnimatedCardIdRef.current = null;
+    }
+  }, [state.currentTrick.length, state.roundNumber, state.trickNumber]);
+
+  const handlePlayCard = (card: Card, startAngle: number) => {
+    if (pendingPlay) return;
+
+    const cardEl = handCardRefs.current.get(card.id);
+    const slotEl = bottomTrickSlotRef.current;
+
+    let deltaX = 0;
+    let deltaY = 160;
+    let startScale = 1.05;
+
+    if (cardEl && slotEl) {
+      const fromRect = cardEl.getBoundingClientRect();
+      const toRect = slotEl.getBoundingClientRect();
+      deltaX = fromRect.left + fromRect.width / 2 - (toRect.left + toRect.width / 2);
+      deltaY = fromRect.top + fromRect.height / 2 - (toRect.top + toRect.height / 2);
+      if (toRect.width > 0) {
+        startScale = fromRect.width / toRect.width;
+      }
+    }
+
+    clearPendingTimers();
+    recentlyAnimatedCardIdRef.current = card.id;
+    const targetZ = 10 + state.currentTrick.length;
+
+    setPendingPlay({
+      card,
+      roundNumber: state.roundNumber,
+      trickNumber: state.trickNumber,
+      deltaX,
+      deltaY,
+      startScale,
+      startAngle,
+      started: false,
+      arrived: false,
+      zIndex: targetZ,
+    });
+
+    // Send immediately in parallel with the glide animation
+    onSend({ type: 'play_card', cardId: card.id });
+
+    // Trigger glide transition on next paint
+    pendingTimersRef.current.raf = window.requestAnimationFrame(() => {
+      pendingTimersRef.current.raf = window.requestAnimationFrame(() => {
+        setPendingPlay((prev) => (prev && prev.card.id === card.id ? { ...prev, started: true } : prev));
+      });
+    });
+
+    // Mark arrival after 240ms glide; if server hasn't replied yet, spinner appears on the card
+    pendingTimersRef.current.arrive = window.setTimeout(() => {
+      setPendingPlay((prev) => (prev && prev.card.id === card.id ? { ...prev, arrived: true } : prev));
+    }, 240);
+
+    // Safety fallback in case of network error / rejected move
+    pendingTimersRef.current.safety = window.setTimeout(() => {
+      setPendingPlay((prev) => (prev && prev.card.id === card.id ? null : prev));
+    }, 6000);
+  };
 
   // Trigger smooth card-sweep animation toward the trick winner after a brief pause to see all 4 cards
   useEffect(() => {
@@ -1030,8 +1161,57 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </div>
                 )}
 
+                {/* Invisible anchor at exact bottom trick slot so flying hand cards target it pixel-accurately */}
+                <div
+                  ref={bottomTrickSlotRef}
+                  style={{ marginTop: 'var(--trick-offset-y)' }}
+                  className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[var(--trick-w,70px)] h-[var(--trick-h,100px)] pointer-events-none"
+                  aria-hidden="true"
+                />
+
+                {/* Optimistic flying card from hand -> bottom trick slot (with spinner if server still pending after arrival) */}
+                {pendingPlay && (
+                  <div
+                    style={{
+                      marginTop: 'var(--trick-offset-y)',
+                      zIndex: pendingPlay.zIndex,
+                    }}
+                    className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+                  >
+                    <div
+                      style={{
+                        transform: pendingPlay.started
+                          ? 'translate3d(0px, 0px, 0px) scale(1) rotate(0deg)'
+                          : `translate3d(${Math.round(pendingPlay.deltaX)}px, ${Math.round(pendingPlay.deltaY)}px, 0px) scale(${pendingPlay.startScale.toFixed(3)}) rotate(${pendingPlay.startAngle}deg)`,
+                        transition: pendingPlay.started
+                          ? 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)'
+                          : 'none',
+                        willChange: 'transform',
+                      }}
+                      className="relative"
+                    >
+                      <PlayingCard
+                        card={pendingPlay.card}
+                        size="trick"
+                        appearance={state.appearance}
+                        isTrump={
+                          state.trumpSuit === pendingPlay.card.suit ||
+                          (isFirstCardDefiningTrump && state.currentTrick.length === 0)
+                        }
+                      />
+                      {pendingPlay.arrived && (
+                        <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/35 backdrop-blur-[1px]">
+                          <div className="rounded-full bg-white/90 p-1.5 shadow-md border border-stone-200/80">
+                            <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin text-teal-700" />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {/* Bottom seat played card */}
-                {getTrickCardForSeat(bottomSeat) && (
+                {getTrickCardForSeat(bottomSeat) && !pendingPlay && (
                   <div
                     style={{
                       marginTop: 'var(--trick-offset-y)',
@@ -1039,7 +1219,13 @@ export const GameTable: React.FC<GameTableProps> = ({
                     }}
                     className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
                   >
-                    <div className="animate-card-in">
+                    <div
+                      className={
+                        recentlyAnimatedCardIdRef.current === getTrickCardForSeat(bottomSeat)!.id
+                          ? ''
+                          : 'animate-card-in'
+                      }
+                    >
                       <PlayingCard
                         card={getTrickCardForSeat(bottomSeat)!}
                         size="trick"
@@ -1287,46 +1473,51 @@ export const GameTable: React.FC<GameTableProps> = ({
                   style={{ height: 'calc(var(--fan-h) + 18px)' }}
                   className="flex items-end justify-center pb-1.5 px-2 max-w-full overflow-visible"
                 >
-                  {state.myHand.map((card, idx) => {
-                    const total = state.myHand.length;
-                    const mid = (total - 1) / 2;
-                    const offset = idx - mid;
-                    const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
-                    const arcY = Math.round(offset * offset * 1.8);
+                  {state.myHand
+                    .filter((c) => !pendingPlay || c.id !== pendingPlay.card.id)
+                    .map((card, idx, visibleHand) => {
+                      const total = visibleHand.length;
+                      const mid = (total - 1) / 2;
+                      const offset = idx - mid;
+                      const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
+                      const arcY = Math.round(offset * offset * 1.8);
 
-                    const canPlayNow = isMyTurn && state.phase === 'playing' && !state.canClaimAll;
-                    const isLegal = canPlayNow && legalSet.has(card.id);
-                    const isForbidden = canPlayNow && !isLegal;
+                      const canPlayNow =
+                        isMyTurn && state.phase === 'playing' && !state.canClaimAll && !pendingPlay;
+                      const isLegal = canPlayNow && legalSet.has(card.id);
+                      const isForbidden = canPlayNow && !isLegal;
 
-                    return (
-                      <div
-                        key={card.id}
-                        style={{
-                          transform: `translateY(${arcY}px) rotate(${angleDeg}deg)`,
-                          transformOrigin: 'bottom center',
-                          marginLeft: idx === 0 ? 0 : 'var(--fan-overlap)',
-                          zIndex: idx + 1,
-                        }}
-                        className={`transition-transform duration-150 ${
-                          isLegal ? 'hover:-translate-y-5 hover:z-40' : ''
-                        }`}
-                      >
-                        <PlayingCard
-                          card={card}
-                          size="fan"
-                          playable={isLegal}
-                          disabled={isForbidden}
-                          appearance={state.appearance}
-                          isTrump={state.trumpSuit === card.suit}
-                          onClick={
-                            isLegal
-                              ? () => onSend({ type: 'play_card', cardId: card.id })
-                              : undefined
-                          }
-                        />
-                      </div>
-                    );
-                  })}
+                      return (
+                        <div
+                          key={card.id}
+                          ref={(el) => {
+                            if (el) handCardRefs.current.set(card.id, el);
+                            else handCardRefs.current.delete(card.id);
+                          }}
+                          style={{
+                            transform: `translateY(${arcY}px) rotate(${angleDeg}deg)`,
+                            transformOrigin: 'bottom center',
+                            marginLeft: idx === 0 ? 0 : 'var(--fan-overlap)',
+                            zIndex: idx + 1,
+                          }}
+                          className={`transition-transform duration-150 ${
+                            isLegal ? 'hover:-translate-y-5 hover:z-40' : ''
+                          }`}
+                        >
+                          <PlayingCard
+                            card={card}
+                            size="fan"
+                            playable={isLegal}
+                            disabled={isForbidden}
+                            appearance={state.appearance}
+                            isTrump={state.trumpSuit === card.suit}
+                            onClick={
+                              isLegal ? () => handlePlayCard(card, angleDeg) : undefined
+                            }
+                          />
+                        </div>
+                      );
+                    })}
                 </div>
               </>
             )}
