@@ -14,12 +14,13 @@ export type SeatIndex = 0 | 1 | 2 | 3;
 export type TeamIndex = 0 | 1; // 0 = Sud/Nord (0 & 2), 1 = Ouest/Est (1 & 3)
 
 export type GameStatus = 'waiting' | 'playing' | 'finished';
-export type GameMode = 'casual' | 'competitive';
-export type CardAppearance = 'classic' | 'hockey' | 'elements';
+export type GameMode = 'casual' | 'competitive' | 'practice';
+export type CardAppearance = 'classic' | 'hockey' | 'elements' | 'pokemon';
 
 export function normalizeCardAppearance(value: unknown): CardAppearance {
   if (value === 'hockey') return 'hockey';
   if (value === 'elements') return 'elements';
+  if (value === 'pokemon') return 'pokemon';
   return 'classic';
 }
 
@@ -339,6 +340,7 @@ export type ClientMessage =
   | { type: 'play_card'; cardId: string }
   | { type: 'claim_all' }
   | { type: 'ready_next_round' }
+  | { type: 'cancel_practice' }
   | { type: 'send_emoji'; emoji: string }
   | { type: 'ping' };
 
@@ -346,6 +348,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'state'; state: PublicGameState }
   | { type: 'kicked'; message: string; partyCode?: string | null }
+  | { type: 'practice_cancelled'; message: string }
   | { type: 'emoji'; id: string; seat: SeatIndex; username: string; emoji: string; sentAt: number }
   | { type: 'error'; message: string }
   | { type: 'pong'; serverNow: number };
@@ -408,6 +411,20 @@ export const ELEMENTS_SUIT_NAMES_FR: Record<Suit, string> = {
   EN: 'Ciel',
 };
 
+export const POKEMON_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Feu',
+  RU: 'Plante',
+  DE: 'Combat',
+  EN: 'Eau',
+};
+
+export const POKEMON_LEADER_NAMES_FR: Record<Suit, string> = {
+  FR: 'Dracaufeu',
+  RU: 'Florizarre',
+  DE: 'Ossatueur',
+  EN: 'Tortank',
+};
+
 export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'classic'): string {
   if (appearance === 'hockey') {
     if (card.rank === '0') {
@@ -420,6 +437,12 @@ export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'clas
       return `${ELEMENTS_SUIT_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
     }
     return `${card.rank} ${ELEMENTS_SUIT_NAMES_FR[card.suit]}`;
+  }
+  if (appearance === 'pokemon') {
+    if (card.rank === '0') {
+      return `${POKEMON_LEADER_NAMES_FR[card.suit]} (${POKEMON_SUIT_NAMES_FR[card.suit]})`;
+    }
+    return `${card.rank} ${POKEMON_SUIT_NAMES_FR[card.suit]}`;
   }
   if (card.rank === '0') {
     return `${LEADER_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;

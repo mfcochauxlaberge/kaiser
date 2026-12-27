@@ -37,6 +37,11 @@ const APPEARANCE_OPTIONS: Array<{
     title: 'Éléments',
     subtitle: 'Dessins pleine carte : Sang (+5), Nature, Pollution (-3) et Ciel.',
   },
+  {
+    id: 'pokemon',
+    title: 'Pokémon',
+    subtitle: "Dracaufeu (+5), Florizarre, Ossatueur (-3) et Tortank, logos d'énergie classiques.",
+  },
 ];
 
 export const PreferencesPage: React.FC<PreferencesPageProps> = ({
@@ -170,7 +175,7 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                         <div
                           key={c.id}
                           style={{
-                            marginLeft: idx === 0 ? 0 : -14,
+                            marginLeft: idx === 0 ? 0 : -10,
                             transform: `rotate(${(idx - 1.5) * 5}deg) translateY(${Math.abs(idx - 1.5) * 3}px)`,
                             zIndex: idx + 1,
                           }}

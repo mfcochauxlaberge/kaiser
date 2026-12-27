@@ -321,7 +321,7 @@ export default {
                     SUM(CASE WHEN COALESCE(finished_at, created_at) >= ? THEN 1 ELSE 0 END) AS games_30d,
                     SUM(CASE WHEN COALESCE(finished_at, created_at) >= ? THEN 1 ELSE 0 END) AS games_24h
              FROM games
-             WHERE status = 'finished'`
+             WHERE status = 'finished' AND mode != 'practice'`
           )
             .bind(ts12m, ts30d, ts24h)
             .first() as Promise<{
@@ -671,7 +671,9 @@ export default {
             return json({ kind: 'party', code });
           }
         }
-        const gameRow = await env.DB.prepare('SELECT code FROM games WHERE code = ?')
+        const gameRow = await env.DB.prepare(
+          "SELECT code FROM games WHERE code = ? AND mode != 'practice'"
+        )
           .bind(code)
           .first();
         if (gameRow) {
@@ -788,11 +790,12 @@ export default {
         }
 
         const now = Date.now();
+        const gameAppearance: CardAppearance = normalizeCardAppearance(user.appearance);
         await env.DB.prepare(
-          `INSERT INTO games (id, code, mode, status, is_private, host_user_id, created_at, started_at, last_activity_at)
-           VALUES (?, ?, 'competitive', 'playing', 1, ?, ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, started_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'playing', 1, ?, ?, ?, ?, ?)`
         )
-          .bind(gameId, code, user.id, now, now, now)
+          .bind(gameId, code, gameAppearance, user.id, now, now, now)
           .run();
 
         const doId = env.GAME_ROOM.idFromName(code);
@@ -805,6 +808,7 @@ export default {
             code,
             hostUserId: user.id,
             hostUsername: user.username,
+            appearance: gameAppearance,
             premadeTeams: [Boolean(partner), false],
             seats: orderedSeats.map((s, idx) => ({
               seat: idx as SeatIndex,
@@ -814,6 +818,147 @@ export default {
         });
         if (!initRes.ok) {
           return json({ error: 'Impossible de démarrer la partie rapide.' }, 500);
+        }
+
+        if (partyCode && partner) {
+          const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+          await mmStub.fetch('https://matchmaker.internal/notify-party-matched', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ partyCode, gameCode: code }),
+          });
+        }
+
+        return json({ id: gameId, code }, 201);
+      }
+
+      // ===== PRACTICE MODE (RANDOM AIs, NO ELO, CANCELLABLE, NO INVITES) =====
+      if (pathname === '/api/games/practice' && request.method === 'POST') {
+        const user = await getAuthenticatedUser(env, request);
+        if (!user) {
+          return json({ error: 'Vous devez être connecté pour jouer.' }, 401);
+        }
+
+        const body = (await request.json().catch(() => ({}))) as { partyCode?: string };
+        const partyCode = body.partyCode?.trim().toUpperCase() || null;
+
+        let partner: { userId: string; username: string; elo: number } | null = null;
+        if (partyCode) {
+          const mmStub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+          const partyRes = await mmStub.fetch(`https://matchmaker.internal/check-party/${partyCode}`);
+          if (partyRes.ok) {
+            const partyData = (await partyRes.json()) as {
+              members?: Array<{ userId: string; username: string; elo: number }>;
+            };
+            const other = (partyData.members ?? []).find((m) => m.userId !== user.id);
+            if (other) {
+              partner = {
+                userId: other.userId,
+                username: other.username,
+                elo: other.elo,
+              };
+            }
+          }
+        }
+
+        await syncAIModelsToD1(env);
+        const registeredIds = new Set(AI_MODELS.map((m) => m.id));
+        const { results: aiRows } = await env.DB.prepare('SELECT id, name, elo FROM ai_models').all();
+        const eloById = new Map<string, number>();
+        for (const r of (aiRows ?? []) as Array<Record<string, unknown>>) {
+          eloById.set(String(r.id), Number(r.elo ?? 1200));
+        }
+
+        // Purely random selection of distinct AI models (no Elo filtering)
+        const shuffledAis = [...AI_MODELS.filter((m) => registeredIds.has(m.id))];
+        for (let i = shuffledAis.length - 1; i > 0; i--) {
+          const r = new Uint32Array(1);
+          crypto.getRandomValues(r);
+          const j = r[0] % (i + 1);
+          [shuffledAis[i], shuffledAis[j]] = [shuffledAis[j], shuffledAis[i]];
+        }
+
+        const aiNeeded = partner ? 2 : 3;
+        const chosenAis = shuffledAis.slice(0, aiNeeded);
+
+        type SeatSpec = {
+          userId: string | null;
+          username: string;
+          isBot: boolean;
+          modelId: string | null;
+          elo: number;
+        };
+
+        const humanSpec: SeatSpec = {
+          userId: user.id,
+          username: user.username,
+          isBot: false,
+          modelId: null,
+          elo: user.elo,
+        };
+        const aiSpecs: SeatSpec[] = chosenAis.map((m) => ({
+          userId: null,
+          username: m.name,
+          isBot: true,
+          modelId: m.id,
+          elo: eloById.get(m.id) ?? 1200,
+        }));
+
+        const orderedSeats: SeatSpec[] = partner
+          ? [
+              humanSpec,
+              aiSpecs[0],
+              {
+                userId: partner.userId,
+                username: partner.username,
+                isBot: false,
+                modelId: null,
+                elo: partner.elo,
+              },
+              aiSpecs[1],
+            ]
+          : [humanSpec, aiSpecs[0], aiSpecs[1], aiSpecs[2]];
+
+        const gameId = randomId(16);
+        let code = generateGameCode();
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const exists = await env.DB.prepare('SELECT id FROM games WHERE code = ?')
+            .bind(code)
+            .first();
+          if (!exists) break;
+          code = generateGameCode();
+        }
+
+        const now = Date.now();
+        const gameAppearance: CardAppearance = normalizeCardAppearance(user.appearance);
+        await env.DB.prepare(
+          `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, started_at, last_activity_at)
+           VALUES (?, ?, 'practice', 'playing', 1, ?, ?, ?, ?, ?)`
+        )
+          .bind(gameId, code, gameAppearance, user.id, now, now, now)
+          .run();
+
+        const doId = env.GAME_ROOM.idFromName(code);
+        const stub = env.GAME_ROOM.get(doId);
+        const initRes = await stub.fetch('https://room.internal/init-competitive', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gameId,
+            code,
+            mode: 'practice',
+            hostUserId: user.id,
+            hostUsername: user.username,
+            appearance: gameAppearance,
+            premadeTeams: [Boolean(partner), false],
+            seats: orderedSeats.map((s, idx) => ({
+              seat: idx as SeatIndex,
+              ...s,
+            })),
+          }),
+        });
+        if (!initRes.ok) {
+          return json({ error: 'Impossible de démarrer la partie pratique.' }, 500);
         }
 
         if (partyCode && partner) {
@@ -972,9 +1117,11 @@ export default {
           JOIN users u ON u.id = g.host_user_id
         `;
         if (statusFilter === 'active') {
-          query += " WHERE g.status IN ('waiting', 'playing')";
+          query += " WHERE g.status IN ('waiting', 'playing') AND g.mode != 'practice'";
         } else if (statusFilter === 'finished') {
-          query += " WHERE g.status = 'finished'";
+          query += " WHERE g.status = 'finished' AND g.mode != 'practice'";
+        } else {
+          query += " WHERE g.mode != 'practice'";
         }
         query += ' ORDER BY g.created_at DESC LIMIT 40';
 

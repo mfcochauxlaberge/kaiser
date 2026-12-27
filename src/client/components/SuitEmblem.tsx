@@ -14,8 +14,8 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
   className = 'w-4 h-4',
   colorOverride,
 }) => {
-  if (appearance === 'hockey' || appearance === 'elements') {
-    const folder = appearance === 'hockey' ? 'hockey' : 'elements';
+  if (appearance === 'hockey' || appearance === 'elements' || appearance === 'pokemon') {
+    const folder = appearance;
     return (
       <img
         src={`/${folder}/${suit.toLowerCase()}.png`}
