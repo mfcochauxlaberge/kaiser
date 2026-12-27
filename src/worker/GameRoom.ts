@@ -7,6 +7,7 @@ import {
   type ClaimedPileCard,
   type ClientMessage,
   COMPETITIVE_TURN_TIMEOUT_MS,
+  SOLO_HUMAN_TURN_TIMEOUT_MS,
   type CompletedTrick,
   type EloChangeInfo,
   formatCardLabelFr,
@@ -1473,14 +1474,19 @@ export class GameRoom extends DurableObject<Env> {
     this.broadcastState();
   }
 
+  private getTurnTimeoutMs(): number {
+    const room = this.room!;
+    if (room.mode !== 'competitive') return TURN_TIMEOUT_MS;
+    const humanCount = room.seats.filter((s) => s.occupied && !s.isBot).length;
+    return humanCount === 1 ? SOLO_HUMAN_TURN_TIMEOUT_MS : COMPETITIVE_TURN_TIMEOUT_MS;
+  }
+
   private async applyForfeit(inactiveSeat: SeatIndex): Promise<void> {
     const room = this.room!;
     const forfeitTeam = seatToTeam(inactiveSeat);
     const winningTeam = (1 - forfeitTeam) as TeamIndex;
     const playerName = room.seats[inactiveSeat].username ?? `Siège ${inactiveSeat + 1}`;
-    const timeoutSec = Math.round(
-      (room.mode === 'competitive' ? COMPETITIVE_TURN_TIMEOUT_MS : TURN_TIMEOUT_MS) / 1000
-    );
+    const timeoutSec = Math.round(this.getTurnTimeoutMs() / 1000);
     const timeoutLabel =
       timeoutSec >= 60 && timeoutSec % 60 === 0
         ? `${timeoutSec / 60} minutes`
@@ -1506,8 +1512,7 @@ export class GameRoom extends DurableObject<Env> {
     if (room.turnSeat === null) return;
     const seatInfo = room.seats[room.turnSeat];
     const now = Date.now();
-    const timeoutMs =
-      room.mode === 'competitive' ? COMPETITIVE_TURN_TIMEOUT_MS : TURN_TIMEOUT_MS;
+    const timeoutMs = this.getTurnTimeoutMs();
 
     const isLastTrick =
       room.phase === 'playing' &&

@@ -58,6 +58,11 @@ const BID_AMOUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 function formatCountdown(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
+  if (seconds >= 3600) {
+    const hrs = Math.floor(seconds / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
+    return `${hrs}h${mins.toString().padStart(2, '0')}`;
+  }
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return `${mins}:${secs.toString().padStart(2, '0')}`;
@@ -1316,7 +1321,13 @@ export const GameTable: React.FC<GameTableProps> = ({
                 </h2>
                 {state.forfeitTeam !== null && (
                   <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
-                    Forfait après {state.mode === 'competitive' ? '10 min' : '60 s'} d&apos;inactivité
+                    Forfait après{' '}
+                    {state.mode === 'competitive'
+                      ? state.seats.filter((s) => s.occupied && !s.isBot).length === 1
+                        ? '120 min'
+                        : '10 min'
+                      : '60 s'}{' '}
+                    d&apos;inactivité
                   </div>
                 )}
                 <p className="text-sm text-stone-600 mt-1">

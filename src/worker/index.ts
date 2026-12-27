@@ -46,15 +46,27 @@ function makeSessionCookie(token: string, maxAgeSeconds = 60 * 60 * 24 * 30): st
 }
 
 const INACTIVE_GAME_TTL_MS = 60 * 60 * 1000; // 1 hour
+const INACTIVE_SOLO_PLAYING_TTL_MS = 125 * 60 * 1000; // 125 minutes (covers 120-min solo-human turn limit)
 
 async function cleanupInactiveGames(env: Env): Promise<number> {
-  const cutoff = Date.now() - INACTIVE_GAME_TTL_MS;
+  const now = Date.now();
+  const defaultCutoff = now - INACTIVE_GAME_TTL_MS;
+  const soloPlayingCutoff = now - INACTIVE_SOLO_PLAYING_TTL_MS;
   const { results } = await env.DB.prepare(
     `SELECT id, code FROM games
-     WHERE status IN ('waiting', 'playing')
-       AND COALESCE(last_activity_at, started_at, created_at) < ?`
+     WHERE (
+       status = 'waiting'
+       AND COALESCE(last_activity_at, started_at, created_at) < ?
+     ) OR (
+       status = 'playing'
+       AND COALESCE(last_activity_at, started_at, created_at) < CASE
+         WHEN (SELECT COUNT(*) FROM game_players gp WHERE gp.game_id = games.id AND gp.is_bot = 0) = 1
+           THEN ?
+         ELSE ?
+       END
+     )`
   )
-    .bind(cutoff)
+    .bind(defaultCutoff, soloPlayingCutoff, defaultCutoff)
     .all();
 
   const stale = (results ?? []) as Array<{ id: string; code: string }>;
