@@ -788,11 +788,12 @@ export default {
         }
 
         const now = Date.now();
+        const gameAppearance: CardAppearance = normalizeCardAppearance(user.appearance);
         await env.DB.prepare(
-          `INSERT INTO games (id, code, mode, status, is_private, host_user_id, created_at, started_at, last_activity_at)
-           VALUES (?, ?, 'competitive', 'playing', 1, ?, ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, started_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'playing', 1, ?, ?, ?, ?, ?)`
         )
-          .bind(gameId, code, user.id, now, now, now)
+          .bind(gameId, code, gameAppearance, user.id, now, now, now)
           .run();
 
         const doId = env.GAME_ROOM.idFromName(code);
@@ -805,6 +806,7 @@ export default {
             code,
             hostUserId: user.id,
             hostUsername: user.username,
+            appearance: gameAppearance,
             premadeTeams: [Boolean(partner), false],
             seats: orderedSeats.map((s, idx) => ({
               seat: idx as SeatIndex,

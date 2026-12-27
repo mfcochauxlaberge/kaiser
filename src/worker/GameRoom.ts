@@ -274,6 +274,7 @@ export class GameRoom extends DurableObject<Env> {
         code: string;
         hostUserId: string;
         hostUsername: string;
+        appearance?: CardAppearance;
         premadeTeams?: [boolean, boolean];
         seats: Array<{
           seat: SeatIndex;
@@ -309,7 +310,7 @@ export class GameRoom extends DurableObject<Env> {
         code: body.code,
         mode: 'competitive',
         isPrivate: true,
-        appearance: 'classic',
+        appearance: normalizeCardAppearance(body.appearance),
         anonymizePlayers: true,
         premadeTeams: body.premadeTeams ?? [false, false],
         status: 'waiting',
