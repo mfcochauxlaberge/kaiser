@@ -22,13 +22,24 @@ const TRADITIONAL_SUIT_COLORS: Record<Suit, string> = {
   EN: '#1d4ed8',
 };
 
+const IMAGE_EMBLEM_APPEARANCES = new Set<CardAppearance>([
+  'elements',
+  'pokemon',
+  'fruits',
+  'wildlife',
+  'gems',
+  'cosmos',
+  'seasons',
+  'medieval',
+]);
+
 export const SuitEmblem: React.FC<SuitEmblemProps> = ({
   suit,
   appearance = 'classic',
   className = 'w-4 h-4',
   colorOverride,
 }) => {
-  if (appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits') {
+  if (IMAGE_EMBLEM_APPEARANCES.has(appearance)) {
     const folder = appearance;
     return (
       <img

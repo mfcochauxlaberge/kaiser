@@ -113,6 +113,26 @@ const SIZE_CLASSES = {
   claim: 'w-[var(--claim-w,68px)] h-[var(--claim-h,96px)] rounded-xl',
 };
 
+const ILLUSTRATED_HERO_APPEARANCES = new Set<CardAppearance>([
+  'fruits',
+  'wildlife',
+  'gems',
+  'cosmos',
+  'seasons',
+  'medieval',
+]);
+
+const LARGE_EMBLEM_APPEARANCES = new Set<CardAppearance>([
+  'elements',
+  'pokemon',
+  'fruits',
+  'wildlife',
+  'gems',
+  'cosmos',
+  'seasons',
+  'medieval',
+]);
+
 export const PlayingCard: React.FC<PlayingCardProps> = ({
   card,
   size = 'fan',
@@ -182,8 +202,8 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         ? `/pokemon/char_${card.suit.toLowerCase()}.png`
         : appearance === 'elements'
           ? `/elements/zero_${card.suit.toLowerCase()}.jpg`
-          : appearance === 'fruits'
-            ? `/fruits/zero_${card.suit.toLowerCase()}.png`
+          : ILLUSTRATED_HERO_APPEARANCES.has(appearance)
+            ? `/${appearance}/zero_${card.suit.toLowerCase()}.png`
             : `/portraits/${card.suit.toLowerCase()}.png`;
   const numberFontFamily = isPokemon
     ? "'Pokemon Solid', 'Plus Jakarta Sans', sans-serif"
@@ -293,14 +313,12 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     : undefined;
   const fluidCenterEmblemStyle: React.CSSProperties | undefined = isFluidSize
     ? {
-        width:
-          appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits'
-            ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
-            : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
-        height:
-          appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits'
-            ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
-            : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
+        width: LARGE_EMBLEM_APPEARANCES.has(appearance)
+          ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
+          : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
+        height: LARGE_EMBLEM_APPEARANCES.has(appearance)
+          ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
+          : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
       }
     : undefined;
 
@@ -503,7 +521,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           className={
             isFluidSize
               ? 'w-full h-full'
-              : appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits'
+              : LARGE_EMBLEM_APPEARANCES.has(appearance)
                 ? size === 'sm'
                   ? 'w-8 h-8 sm:w-9 sm:h-9'
                   : 'w-9 h-9 sm:w-10 sm:h-10'

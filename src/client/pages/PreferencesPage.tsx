@@ -65,6 +65,31 @@ const APPEARANCE_OPTIONS: Array<{
     title: 'Fruits',
     subtitle: 'Illustrations dessinées à la main : Pomme (+5), Kiwi, Noix de coco (-3) et Bleuet.',
   },
+  {
+    id: 'wildlife',
+    title: 'Faune du Québec',
+    subtitle: 'Illustrations naturalistes : Cardinal (+5), Grenouille, Ours (-3) et Geai bleu.',
+  },
+  {
+    id: 'gems',
+    title: 'Pierres précieuses',
+    subtitle: 'Gemmes facettées à la main : Rubis (+5), Émeraude, Ambre (-3) et Saphir.',
+  },
+  {
+    id: 'cosmos',
+    title: 'Cosmos',
+    subtitle: 'Astronomie rétro illustrée : Mars (+5), Comète, Astéroïde (-3) et Neptune.',
+  },
+  {
+    id: 'seasons',
+    title: 'Saisons',
+    subtitle: "Estampes botaniques : Feuille d'érable (+5), Fougère, Pomme de pin (-3) et Flocon.",
+  },
+  {
+    id: 'medieval',
+    title: 'Médiéval',
+    subtitle: 'Enluminures fantasy : Dragon (+5), Potion, Coffre piégé (-3) et Cristal magique.',
+  },
 ];
 
 export const PreferencesPage: React.FC<PreferencesPageProps> = ({

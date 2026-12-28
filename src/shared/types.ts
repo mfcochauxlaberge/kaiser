@@ -22,7 +22,12 @@ export type CardAppearance =
   | 'hockey'
   | 'elements'
   | 'pokemon'
-  | 'fruits';
+  | 'fruits'
+  | 'wildlife'
+  | 'gems'
+  | 'cosmos'
+  | 'seasons'
+  | 'medieval';
 
 export function normalizeCardAppearance(value: unknown): CardAppearance {
   if (value === 'high-contrast') return 'high-contrast';
@@ -31,6 +36,11 @@ export function normalizeCardAppearance(value: unknown): CardAppearance {
   if (value === 'elements') return 'elements';
   if (value === 'pokemon') return 'pokemon';
   if (value === 'fruits') return 'fruits';
+  if (value === 'wildlife') return 'wildlife';
+  if (value === 'gems') return 'gems';
+  if (value === 'cosmos') return 'cosmos';
+  if (value === 'seasons') return 'seasons';
+  if (value === 'medieval') return 'medieval';
   return 'classic';
 }
 
@@ -501,12 +511,57 @@ export const FRUITS_SUIT_NAMES_FR: Record<Suit, string> = {
   EN: 'Bleuet',
 };
 
+export const WILDLIFE_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Cardinal',
+  RU: 'Grenouille',
+  DE: 'Ours',
+  EN: 'Geai bleu',
+};
+
+export const GEMS_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Rubis',
+  RU: 'Émeraude',
+  DE: 'Ambre',
+  EN: 'Saphir',
+};
+
+export const COSMOS_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Mars',
+  RU: 'Comète',
+  DE: 'Astéroïde',
+  EN: 'Neptune',
+};
+
+export const SEASONS_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Érable',
+  RU: 'Fougère',
+  DE: 'Pomme de pin',
+  EN: 'Flocon',
+};
+
+export const MEDIEVAL_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Dragon',
+  RU: 'Potion',
+  DE: 'Coffre',
+  EN: 'Cristal',
+};
+
+const ILLUSTRATED_SUIT_NAMES: Partial<Record<CardAppearance, Record<Suit, string>>> = {
+  fruits: FRUITS_SUIT_NAMES_FR,
+  wildlife: WILDLIFE_SUIT_NAMES_FR,
+  gems: GEMS_SUIT_NAMES_FR,
+  cosmos: COSMOS_SUIT_NAMES_FR,
+  seasons: SEASONS_SUIT_NAMES_FR,
+  medieval: MEDIEVAL_SUIT_NAMES_FR,
+};
+
 export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'classic'): string {
-  if (appearance === 'fruits') {
+  const customSuitNames = ILLUSTRATED_SUIT_NAMES[appearance];
+  if (customSuitNames) {
     if (card.rank === '0') {
-      return `${FRUITS_SUIT_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
+      return `${customSuitNames[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
     }
-    return `${card.rank} ${FRUITS_SUIT_NAMES_FR[card.suit]}`;
+    return `${card.rank} ${customSuitNames[card.suit]}`;
   }
   if (appearance === 'traditional') {
     if (card.rank === '0') {
