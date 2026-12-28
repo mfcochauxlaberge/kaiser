@@ -191,6 +191,7 @@ export interface UserProfile {
   bidsWon: number;
   bidsMade: number;
   appearance: CardAppearance;
+  preselectCard: boolean;
   createdAt: number;
 }
 

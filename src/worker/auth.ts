@@ -93,6 +93,7 @@ export function mapUserRow(row: Record<string, unknown>): UserProfile {
     bidsWon: Number(row.bids_won ?? 0),
     bidsMade: Number(row.bids_made ?? 0),
     appearance: normalizeCardAppearance(row.appearance),
+    preselectCard: row.preselect_card === undefined ? true : Boolean(Number(row.preselect_card)),
     createdAt: Number(row.created_at ?? 0),
   };
 }

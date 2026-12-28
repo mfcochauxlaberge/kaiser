@@ -49,7 +49,8 @@ export async function apiMe(): Promise<{ user: UserProfile | null }> {
 }
 
 export async function apiUpdatePreferences(prefs: {
-  appearance: CardAppearance;
+  appearance?: CardAppearance;
+  preselectCard?: boolean;
 }): Promise<{ user: UserProfile }> {
   return apiFetch('/api/preferences', {
     method: 'PATCH',

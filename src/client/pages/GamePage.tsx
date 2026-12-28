@@ -183,6 +183,7 @@ export const GamePage: React.FC<GamePageProps> = ({
         <GameTable
           state={gameState}
           floatingEmojis={floatingEmojis}
+          preselectEnabled={user.preselectCard ?? true}
           onSend={sendMessage}
           onLeavePage={onLeavePage}
           onOpenRules={onOpenRules}

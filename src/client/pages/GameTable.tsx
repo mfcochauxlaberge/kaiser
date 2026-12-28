@@ -51,6 +51,7 @@ export interface FloatingEmoji {
 interface GameTableProps {
   state: PublicGameState;
   floatingEmojis: FloatingEmoji[];
+  preselectEnabled: boolean;
   onSend: (msg: ClientMessage) => void;
   onLeavePage: () => void;
   onOpenRules: () => void;
@@ -73,6 +74,7 @@ function formatCountdown(seconds: number): string {
 export const GameTable: React.FC<GameTableProps> = ({
   state,
   floatingEmojis,
+  preselectEnabled,
   onSend,
   onLeavePage,
   onOpenRules,
@@ -84,6 +86,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [sidebarTab, setSidebarTab] = useState<'scores' | 'tricks'>('scores');
   const [mobileDrawerTab, setMobileDrawerTab] = useState<'scores' | 'tricks' | null>(null);
   const [collectingTrick, setCollectingTrick] = useState(false);
+  const [preselectedCardId, setPreselectedCardId] = useState<string | null>(null);
 
   // Optimistic flying card state: glides smoothly from hand to center while awaiting server confirmation
   const [pendingPlay, setPendingPlay] = useState<{
@@ -232,6 +235,79 @@ export const GameTable: React.FC<GameTableProps> = ({
       setPendingPlay((prev) => (prev && prev.card.id === card.id ? null : prev));
     }, 6000);
   };
+
+  // Clear pre-selected card whenever trick/round/phase changes, preference is disabled, or Tout manger is available
+  useEffect(() => {
+    if (!preselectEnabled || state.phase !== 'playing' || state.canClaimAll) {
+      setPreselectedCardId(null);
+    }
+  }, [preselectEnabled, state.phase, state.roundNumber, state.trickNumber, state.canClaimAll]);
+
+  useEffect(() => {
+    setPreselectedCardId(null);
+  }, [state.roundNumber, state.trickNumber]);
+
+  const canPreselectNow =
+    preselectEnabled &&
+    !state.isSpectator &&
+    state.status === 'playing' &&
+    state.phase === 'playing' &&
+    state.mySeat !== null &&
+    state.turnSeat !== state.mySeat &&
+    !state.canClaimAll &&
+    !pendingPlay &&
+    state.currentTrick.length > 0 &&
+    !state.currentTrick.some((t) => t.seat === state.mySeat);
+
+  const preselectLegalSet = useMemo(() => {
+    if (!canPreselectNow || state.currentTrick.length === 0) return new Set<string>();
+    const lead = state.currentTrick[0].card.suit;
+    const following = state.myHand.filter((c) => c.suit === lead);
+    const allowed = following.length > 0 ? following : state.myHand;
+    return new Set(allowed.map((c) => c.id));
+  }, [canPreselectNow, state.currentTrick, state.myHand]);
+
+  // Auto-play pre-selected card the instant it becomes our turn
+  useEffect(() => {
+    if (!preselectedCardId) return;
+    if (
+      !preselectEnabled ||
+      state.isSpectator ||
+      state.status !== 'playing' ||
+      state.phase !== 'playing' ||
+      state.mySeat === null ||
+      state.turnSeat !== state.mySeat ||
+      state.canClaimAll ||
+      pendingPlay
+    ) {
+      return;
+    }
+
+    const cardIndex = state.myHand.findIndex((c) => c.id === preselectedCardId);
+    const isServerLegal = state.legalCardIds.includes(preselectedCardId);
+    setPreselectedCardId(null);
+
+    if (cardIndex !== -1 && isServerLegal) {
+      const card = state.myHand[cardIndex];
+      const total = state.myHand.length;
+      const mid = (total - 1) / 2;
+      const offset = cardIndex - mid;
+      const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
+      handlePlayCard(card, angleDeg);
+    }
+  }, [
+    preselectedCardId,
+    preselectEnabled,
+    state.isSpectator,
+    state.status,
+    state.phase,
+    state.mySeat,
+    state.turnSeat,
+    state.canClaimAll,
+    state.myHand,
+    state.legalCardIds,
+    pendingPlay,
+  ]);
 
   // Trigger smooth card-sweep animation toward the trick winner after a brief pause to see all 4 cards
   useEffect(() => {
@@ -1453,7 +1529,7 @@ export const GameTable: React.FC<GameTableProps> = ({
               <>
                 {/* Fixed-height turn guidance slot */}
                 <div className="h-7 flex items-center justify-center">
-                  {isMyTurn && state.phase === 'playing' && (
+                  {isMyTurn && state.phase === 'playing' ? (
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 text-white px-3.5 py-1 text-xs font-bold shadow-md">
                       {state.canClaimAll ? (
                         <span>À vous ! Appuyez sur « Tout manger »</span>
@@ -1475,7 +1551,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                         <span>À vous ! Entamez la levée</span>
                       )}
                     </div>
-                  )}
+                  ) : preselectedCardId && canPreselectNow ? (
+                    <button
+                      type="button"
+                      onClick={() => setPreselectedCardId(null)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 hover:bg-sky-500 text-white px-3 py-1 text-[11px] font-bold shadow-sm transition cursor-pointer"
+                    >
+                      <span>Carte pré-sélectionnée · Cliquer pour annuler</span>
+                      <X className="w-3 h-3" />
+                    </button>
+                  ) : null}
                 </div>
 
                 {/* Proportional fanned hand slot directly ON the tabletop */}
@@ -1495,7 +1580,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                       const canPlayNow =
                         isMyTurn && state.phase === 'playing' && !state.canClaimAll && !pendingPlay;
                       const isLegal = canPlayNow && legalSet.has(card.id);
-                      const isForbidden = canPlayNow && !isLegal;
+                      const isPreselectable = canPreselectNow && preselectLegalSet.has(card.id);
+                      const isPreselected = isPreselectable && preselectedCardId === card.id;
+                      const isForbidden =
+                        (canPlayNow && !isLegal) || (canPreselectNow && !isPreselectable);
+                      const isInteractive = isLegal || isPreselectable;
 
                       return (
                         <div
@@ -1505,24 +1594,39 @@ export const GameTable: React.FC<GameTableProps> = ({
                             else handCardRefs.current.delete(card.id);
                           }}
                           style={{
-                            transform: `translateY(${arcY}px) rotate(${angleDeg}deg)`,
+                            transform: `translateY(${isPreselected ? arcY - 18 : arcY}px) rotate(${angleDeg}deg)`,
                             transformOrigin: 'bottom center',
                             marginLeft: idx === 0 ? 0 : 'var(--fan-overlap)',
-                            zIndex: idx + 1,
+                            zIndex: isPreselected ? 35 : idx + 1,
                           }}
-                          className={`transition-transform duration-150 ${
-                            isLegal ? 'hover:-translate-y-5 hover:z-40' : ''
+                          className={`relative transition-transform duration-150 ${
+                            isInteractive && !isPreselected ? 'hover:-translate-y-5 hover:z-40' : ''
                           }`}
                         >
+                          {isPreselected && (
+                            <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-sky-600 text-white text-[9px] font-extrabold px-1.5 py-0.5 shadow-sm whitespace-nowrap">
+                              Prévue
+                            </span>
+                          )}
                           <PlayingCard
                             card={card}
                             size="fan"
-                            playable={isLegal}
+                            playable={isInteractive}
                             disabled={isForbidden}
                             appearance={state.appearance}
                             isTrump={state.trumpSuit === card.suit}
+                            className={
+                              isPreselected ? 'ring-2 ring-sky-500 shadow-lg shadow-sky-400/40' : ''
+                            }
                             onClick={
-                              isLegal ? () => handlePlayCard(card, angleDeg) : undefined
+                              isLegal
+                                ? () => handlePlayCard(card, angleDeg)
+                                : isPreselectable
+                                  ? () =>
+                                      setPreselectedCardId((cur) =>
+                                        cur === card.id ? null : card.id
+                                      )
+                                  : undefined
                             }
                           />
                         </div>

@@ -68,7 +68,9 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
   onBack,
 }) => {
   const [selected, setSelected] = useState<CardAppearance>(user.appearance ?? 'classic');
+  const [preselectCard, setPreselectCard] = useState<boolean>(user.preselectCard ?? true);
   const [savingAppearance, setSavingAppearance] = useState(false);
+  const [savingPreselect, setSavingPreselect] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
 
@@ -104,6 +106,30 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
       setSelected(user.appearance ?? 'classic');
     } finally {
       setSavingAppearance(false);
+    }
+  };
+
+  const handleTogglePreselect = async () => {
+    if (savingPreselect) return;
+    const next = !preselectCard;
+    setPreselectCard(next);
+    setSavingPreselect(true);
+    setAppearanceError(null);
+    setSavedNotice(null);
+    try {
+      const res = await apiUpdatePreferences({ preselectCard: next });
+      onUserUpdated(res.user);
+      setSavedNotice(
+        next ? 'Pré-sélection des cartes activée !' : 'Pré-sélection des cartes désactivée.'
+      );
+      window.setTimeout(() => setSavedNotice(null), 3000);
+    } catch (err) {
+      setAppearanceError(
+        err instanceof Error ? err.message : "Impossible d'enregistrer les préférences."
+      );
+      setPreselectCard(user.preselectCard ?? true);
+    } finally {
+      setSavingPreselect(false);
     }
   };
 
@@ -208,6 +234,49 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
               </p>
             </div>
           </div>
+
+          {/* Section: Jouabilité */}
+          <section className="space-y-4 pt-4 border-t border-stone-100">
+            <div>
+              <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
+                <SlidersHorizontal className="w-5 h-5 text-teal-600" />
+                Jouabilité
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                Ajustez le comportement de vos cartes pendant une partie.
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-stone-50/80 border border-stone-200 p-4 flex items-center justify-between gap-4 max-w-xl">
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-stone-900">
+                  Pré-sélectionner ma carte d&apos;avance
+                </div>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Dès que la 1re carte d&apos;une levée est posée, cliquez sur une carte légale
+                  pendant le tour des autres joueurs pour la jouer automatiquement à votre tour.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={preselectCard}
+                disabled={savingPreselect}
+                onClick={handleTogglePreselect}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors cursor-pointer disabled:opacity-60 ${
+                  preselectCard
+                    ? 'bg-teal-600 border-teal-600'
+                    : 'bg-stone-300 border-stone-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                    preselectCard ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+          </section>
 
           {/* Section: Nom d'utilisateur */}
           <section className="space-y-4 pt-4 border-t border-stone-100">

@@ -264,12 +264,20 @@ export default {
         if (!user) {
           return json({ error: 'Connexion requise.' }, 401);
         }
-        const body = (await request.json().catch(() => ({}))) as { appearance?: string };
-        const appearance: CardAppearance = normalizeCardAppearance(body.appearance);
-        await env.DB.prepare('UPDATE users SET appearance = ? WHERE id = ?')
-          .bind(appearance, user.id)
+        const body = (await request.json().catch(() => ({}))) as {
+          appearance?: string;
+          preselectCard?: boolean;
+        };
+        const appearance: CardAppearance =
+          body.appearance !== undefined
+            ? normalizeCardAppearance(body.appearance)
+            : user.appearance;
+        const preselectCard: boolean =
+          typeof body.preselectCard === 'boolean' ? body.preselectCard : user.preselectCard;
+        await env.DB.prepare('UPDATE users SET appearance = ?, preselect_card = ? WHERE id = ?')
+          .bind(appearance, preselectCard ? 1 : 0, user.id)
           .run();
-        return json({ user: { ...user, appearance } });
+        return json({ user: { ...user, appearance, preselectCard } });
       }
 
       if (pathname === '/api/preferences/username' && request.method === 'PATCH') {
