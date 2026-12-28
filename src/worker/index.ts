@@ -7,6 +7,11 @@ import {
   type GameStatus,
   type GlobalStats,
   type LeaderboardEntry,
+  type MatchHistoryCompetitorOption,
+  type MatchHistoryItem,
+  type MatchHistoryPlayer,
+  type MatchHistoryResponse,
+  type MatchHistorySummary,
   normalizeCardAppearance,
   type ProfileEloPoint,
   type ProfileRecentGame,
@@ -1394,6 +1399,306 @@ export default {
         }
 
         return json({ games });
+      }
+
+      // ===== FULL MATCH HISTORY (PAGINATED, FILTERABLE, SORTABLE) =====
+      if (pathname === '/api/history' && request.method === 'GET') {
+        const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+        const rawPageSize = Number.parseInt(url.searchParams.get('pageSize') ?? '20', 10) || 20;
+        const pageSize = Math.min(100, Math.max(5, rawPageSize));
+        const q = (url.searchParams.get('q') ?? '').trim();
+        const playerTypeRaw = url.searchParams.get('playerType');
+        const playerType: 'user' | 'ai' | null =
+          playerTypeRaw === 'user' || playerTypeRaw === 'ai' ? playerTypeRaw : null;
+        const playerId = (url.searchParams.get('playerId') ?? '').trim() || null;
+        const resultFilter = url.searchParams.get('result') ?? 'all';
+        const composition = url.searchParams.get('composition') ?? 'all';
+        const period = url.searchParams.get('period') ?? 'all';
+        const forfeit = url.searchParams.get('forfeit') ?? 'all';
+        const sort = url.searchParams.get('sort') ?? 'date_desc';
+        const minMarginRaw = url.searchParams.get('minMargin');
+        const maxMarginRaw = url.searchParams.get('maxMargin');
+        const minMargin =
+          minMarginRaw !== null && minMarginRaw !== '' && Number.isFinite(Number(minMarginRaw))
+            ? Number(minMarginRaw)
+            : null;
+        const maxMargin =
+          maxMarginRaw !== null && maxMarginRaw !== '' && Number.isFinite(Number(maxMarginRaw))
+            ? Number(maxMarginRaw)
+            : null;
+
+        const whereParts: string[] = ["g.status = 'finished'", "g.mode != 'practice'"];
+        const params: unknown[] = [];
+
+        if (q) {
+          const codeLike = `%${q.toUpperCase()}%`;
+          const nameLike = `%${q.toLowerCase()}%`;
+          whereParts.push(
+            '(UPPER(g.code) LIKE ? OR EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id = g.id AND LOWER(gp.username) LIKE ?))'
+          );
+          params.push(codeLike, nameLike);
+        }
+
+        const hasPlayerFilter = Boolean(playerType && playerId);
+        if (hasPlayerFilter) {
+          let resultCond = '';
+          if (resultFilter === 'win') {
+            resultCond = ' AND (eh.seat % 2) = g.winning_team';
+          } else if (resultFilter === 'loss') {
+            resultCond = ' AND g.winning_team IS NOT NULL AND (eh.seat % 2) != g.winning_team';
+          }
+          whereParts.push(
+            `EXISTS (SELECT 1 FROM elo_history eh WHERE eh.game_id = g.id AND eh.entity_type = ? AND eh.entity_id = ?${resultCond})`
+          );
+          params.push(playerType, playerId);
+        }
+
+        if (composition === 'with_humans') {
+          whereParts.push('EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id = g.id AND gp.is_bot = 0)');
+        } else if (composition === 'humans_only') {
+          whereParts.push('NOT EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id = g.id AND gp.is_bot = 1)');
+        } else if (composition === 'ai_only') {
+          whereParts.push('NOT EXISTS (SELECT 1 FROM game_players gp WHERE gp.game_id = g.id AND gp.is_bot = 0)');
+        }
+
+        const nowMs = Date.now();
+        const periodDurations: Record<string, number> = {
+          '24h': 24 * 60 * 60 * 1000,
+          '7d': 7 * 24 * 60 * 60 * 1000,
+          '30d': 30 * 24 * 60 * 60 * 1000,
+          '365d': 365 * 24 * 60 * 60 * 1000,
+        };
+        if (period in periodDurations) {
+          whereParts.push('COALESCE(g.finished_at, g.created_at) >= ?');
+          params.push(nowMs - periodDurations[period]);
+        }
+
+        if (forfeit === 'exclude') {
+          whereParts.push('g.forfeit_team IS NULL');
+        } else if (forfeit === 'only') {
+          whereParts.push('g.forfeit_team IS NOT NULL');
+        }
+
+        if (minMargin !== null) {
+          whereParts.push('ABS(g.team0_score - g.team1_score) >= ?');
+          params.push(minMargin);
+        }
+        if (maxMargin !== null) {
+          whereParts.push('ABS(g.team0_score - g.team1_score) <= ?');
+          params.push(maxMargin);
+        }
+
+        const whereSql = whereParts.join(' AND ');
+
+        let orderBySql = 'COALESCE(g.finished_at, g.created_at) DESC, g.id DESC';
+        switch (sort) {
+          case 'date_asc':
+            orderBySql = 'COALESCE(g.finished_at, g.created_at) ASC, g.id ASC';
+            break;
+          case 'margin_desc':
+            orderBySql = 'ABS(g.team0_score - g.team1_score) DESC, COALESCE(g.finished_at, g.created_at) DESC';
+            break;
+          case 'margin_asc':
+            orderBySql = 'ABS(g.team0_score - g.team1_score) ASC, COALESCE(g.finished_at, g.created_at) DESC';
+            break;
+          case 'rounds_asc':
+            orderBySql = 'g.rounds_played ASC, COALESCE(g.finished_at, g.created_at) DESC';
+            break;
+          case 'rounds_desc':
+            orderBySql = 'g.rounds_played DESC, COALESCE(g.finished_at, g.created_at) DESC';
+            break;
+          case 'score_desc':
+            orderBySql = 'MAX(g.team0_score, g.team1_score) DESC, COALESCE(g.finished_at, g.created_at) DESC';
+            break;
+          default:
+            break;
+        }
+
+        // Aggregate summary across all matching games + fetch competitors list in parallel
+        await syncAIModelsToD1(env);
+        const registeredAiIds = new Set(AI_MODELS.map((m) => m.id));
+
+        const summaryPromise = env.DB.prepare(
+          `SELECT
+             COUNT(*) AS total_matches,
+             AVG(g.rounds_played) AS avg_rounds,
+             AVG(ABS(g.team0_score - g.team1_score)) AS avg_margin,
+             MAX(ABS(g.team0_score - g.team1_score)) AS max_margin,
+             SUM(CASE WHEN g.forfeit_team IS NOT NULL THEN 1 ELSE 0 END) AS forfeit_count,
+             AVG(CASE WHEN g.started_at IS NOT NULL AND g.finished_at IS NOT NULL AND g.finished_at > g.started_at
+                      THEN g.finished_at - g.started_at ELSE NULL END) AS avg_duration_ms
+           FROM games g
+           WHERE ${whereSql}`
+        )
+          .bind(...params)
+          .first();
+
+        const playerAggPromise = hasPlayerFilter
+          ? env.DB.prepare(
+              `SELECT
+                 SUM(CASE WHEN (eh.seat % 2) = g.winning_team THEN 1 ELSE 0 END) AS wins,
+                 SUM(CASE WHEN g.winning_team IS NOT NULL AND (eh.seat % 2) != g.winning_team THEN 1 ELSE 0 END) AS losses,
+                 SUM(eh.delta) AS net_elo
+               FROM games g
+               JOIN elo_history eh ON eh.game_id = g.id AND eh.entity_type = ? AND eh.entity_id = ?
+               WHERE ${whereSql}`
+            )
+              .bind(playerType, playerId, ...params)
+              .first()
+          : Promise.resolve(null);
+
+        const [summaryRow, playerAggRow, userRowsRes, aiRowsRes] = await Promise.all([
+          summaryPromise,
+          playerAggPromise,
+          env.DB.prepare('SELECT id, username FROM users ORDER BY LOWER(username) ASC').all(),
+          env.DB.prepare('SELECT id, name FROM ai_models ORDER BY LOWER(name) ASC').all(),
+        ]);
+
+        const total = Number((summaryRow as Record<string, unknown> | null)?.total_matches ?? 0);
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const safePage = Math.min(page, totalPages);
+        const offset = (safePage - 1) * pageSize;
+
+        const { results: gameRows } = await env.DB.prepare(
+          `SELECT g.id, g.code, g.mode, g.appearance, g.winning_team, g.forfeit_team,
+                  g.team0_score, g.team1_score, g.rounds_played,
+                  g.created_at, g.started_at, g.finished_at
+           FROM games g
+           WHERE ${whereSql}
+           ORDER BY ${orderBySql}
+           LIMIT ? OFFSET ?`
+        )
+          .bind(...params, pageSize, offset)
+          .all();
+
+        const games: MatchHistoryItem[] = [];
+        if (gameRows && gameRows.length > 0) {
+          const ids = (gameRows as Array<Record<string, unknown>>).map((g) => String(g.id));
+          const placeholders = ids.map(() => '?').join(',');
+
+          const [{ results: gpRows }, { results: ehRows }] = await Promise.all([
+            env.DB.prepare(
+              `SELECT game_id, seat, user_id, username, is_bot, team
+               FROM game_players WHERE game_id IN (${placeholders}) ORDER BY seat ASC`
+            )
+              .bind(...ids)
+              .all(),
+            env.DB.prepare(
+              `SELECT game_id, seat, entity_type, entity_id, elo_before, elo_after, delta
+               FROM elo_history WHERE game_id IN (${placeholders})`
+            )
+              .bind(...ids)
+              .all(),
+          ]);
+
+          const ehByGameSeat = new Map<string, Record<string, unknown>>();
+          for (const e of (ehRows ?? []) as Array<Record<string, unknown>>) {
+            ehByGameSeat.set(`${String(e.game_id)}:${Number(e.seat)}`, e);
+          }
+
+          const playersByGame = new Map<string, MatchHistoryPlayer[]>();
+          for (const p of (gpRows ?? []) as Array<Record<string, unknown>>) {
+            const gid = String(p.game_id);
+            const seat = Number(p.seat) as SeatIndex;
+            const isBot = Number(p.is_bot) === 1;
+            const eh = ehByGameSeat.get(`${gid}:${seat}`);
+            const entityType: 'user' | 'ai' | null = eh
+              ? String(eh.entity_type) === 'ai'
+                ? 'ai'
+                : 'user'
+              : !isBot && p.user_id
+                ? 'user'
+                : null;
+            const entityId: string | null = eh
+              ? String(eh.entity_id)
+              : !isBot && p.user_id
+                ? String(p.user_id)
+                : null;
+
+            const list = playersByGame.get(gid) ?? [];
+            list.push({
+              seat,
+              team: Number(p.team) as TeamIndex,
+              username: String(p.username),
+              isBot,
+              entityType,
+              entityId,
+              eloBefore: eh?.elo_before != null ? Number(eh.elo_before) : null,
+              eloAfter: eh?.elo_after != null ? Number(eh.elo_after) : null,
+              delta: eh?.delta != null ? Number(eh.delta) : null,
+            });
+            playersByGame.set(gid, list);
+          }
+
+          for (const g of gameRows as Array<Record<string, unknown>>) {
+            const gid = String(g.id);
+            const t0 = Number(g.team0_score ?? 0);
+            const t1 = Number(g.team1_score ?? 0);
+            const startedAt = g.started_at ? Number(g.started_at) : null;
+            const finishedAt = g.finished_at ? Number(g.finished_at) : null;
+            const durationMs =
+              startedAt && finishedAt && finishedAt > startedAt ? finishedAt - startedAt : null;
+
+            games.push({
+              id: gid,
+              code: String(g.code),
+              mode: String(g.mode ?? 'competitive') as GameMode,
+              appearance: normalizeCardAppearance(g.appearance),
+              winningTeam:
+                g.winning_team === null || g.winning_team === undefined
+                  ? null
+                  : (Number(g.winning_team) as TeamIndex),
+              forfeitTeam:
+                g.forfeit_team === null || g.forfeit_team === undefined
+                  ? null
+                  : (Number(g.forfeit_team) as TeamIndex),
+              team0Score: t0,
+              team1Score: t1,
+              margin: Math.abs(t0 - t1),
+              roundsPlayed: Number(g.rounds_played ?? 0),
+              createdAt: Number(g.created_at),
+              startedAt,
+              finishedAt,
+              durationMs,
+              players: playersByGame.get(gid) ?? [],
+            });
+          }
+        }
+
+        const competitors: MatchHistoryCompetitorOption[] = [];
+        for (const u of (userRowsRes.results ?? []) as Array<Record<string, unknown>>) {
+          competitors.push({ id: String(u.id), type: 'user', name: String(u.username) });
+        }
+        for (const a of (aiRowsRes.results ?? []) as Array<Record<string, unknown>>) {
+          const aid = String(a.id);
+          if (!registeredAiIds.has(aid)) continue;
+          competitors.push({ id: aid, type: 'ai', name: String(a.name) });
+        }
+
+        const sRow = (summaryRow ?? {}) as Record<string, unknown>;
+        const pRow = (playerAggRow ?? {}) as Record<string, unknown>;
+        const summary: MatchHistorySummary = {
+          totalMatches: total,
+          avgRounds: sRow.avg_rounds != null ? Math.round(Number(sRow.avg_rounds) * 10) / 10 : null,
+          avgMargin: sRow.avg_margin != null ? Math.round(Number(sRow.avg_margin) * 10) / 10 : null,
+          maxMargin: sRow.max_margin != null ? Number(sRow.max_margin) : null,
+          forfeitCount: Number(sRow.forfeit_count ?? 0),
+          avgDurationMs: sRow.avg_duration_ms != null ? Math.round(Number(sRow.avg_duration_ms)) : null,
+          playerWins: hasPlayerFilter ? Number(pRow.wins ?? 0) : null,
+          playerLosses: hasPlayerFilter ? Number(pRow.losses ?? 0) : null,
+          playerNetElo: hasPlayerFilter ? Number(pRow.net_elo ?? 0) : null,
+        };
+
+        const responseBody: MatchHistoryResponse = {
+          games,
+          total,
+          page: safePage,
+          pageSize,
+          totalPages,
+          summary,
+          competitors,
+        };
+        return json(responseBody);
       }
 
       // Match /api/games/by-code/:code

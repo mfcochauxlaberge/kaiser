@@ -23,6 +23,7 @@ interface ProfilePageProps {
   currentUserId: string;
   onBack: () => void;
   onOpenQuests: (type: 'user' | 'ai', id: string) => void;
+  onOpenHistory: (type?: 'user' | 'ai', id?: string) => void;
 }
 
 type ChartRange = 50 | 100 | 200;
@@ -46,6 +47,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   currentUserId,
   onBack,
   onOpenQuests,
+  onOpenHistory,
 }) => {
   const [profile, setProfile] = useState<CompetitorProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -659,10 +661,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
         {/* Recent Ranked Matches */}
         <div className="rounded-3xl bg-white/95 border border-stone-200/90 p-5 sm:p-7 shadow-lg shadow-stone-300/25 space-y-4">
-          <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
-            <History className="w-5 h-5 text-teal-600" />
-            Dernières parties classées
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
+              <History className="w-5 h-5 text-teal-600" />
+              Dernières parties classées
+            </h2>
+            <button
+              type="button"
+              onClick={() => onOpenHistory(entityType, entityId)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 text-xs font-bold text-teal-800 transition cursor-pointer"
+            >
+              Voir tout l&apos;historique →
+            </button>
+          </div>
 
           {profile.recentGames.length === 0 ? (
             <div className="text-center py-8 text-sm text-stone-400">
