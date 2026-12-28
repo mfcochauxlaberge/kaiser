@@ -7,6 +7,7 @@ import {
   Flame,
   History,
   Loader2,
+  Play,
   Target,
   TrendingDown,
   TrendingUp,
@@ -23,6 +24,7 @@ interface ProfilePageProps {
   currentUserId: string;
   onBack: () => void;
   onOpenQuests: (type: 'user' | 'ai', id: string) => void;
+  onOpenReplay: (code: string) => void;
 }
 
 type ChartRange = 50 | 100 | 200;
@@ -46,6 +48,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   currentUserId,
   onBack,
   onOpenQuests,
+  onOpenReplay,
 }) => {
   const [profile, setProfile] = useState<CompetitorProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -673,7 +676,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               {profile.recentGames.map((g) => (
                 <div
                   key={`${g.gameId}-${g.finishedAt}`}
-                  className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+                  onClick={() => g.code && onOpenReplay(g.code)}
+                  className={`py-3 flex flex-wrap items-center justify-between gap-2 text-sm rounded-xl px-2 -mx-2 transition ${
+                    g.code ? 'hover:bg-stone-50 cursor-pointer' : ''
+                  }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
@@ -721,6 +727,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     >
                       {g.delta >= 0 ? `+${g.delta}` : g.delta}
                     </span>
+                    {g.code && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenReplay(g.code);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 text-xs font-sans font-bold text-teal-800 transition cursor-pointer"
+                      >
+                        <Play className="w-3 h-3" />
+                        Revoir
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

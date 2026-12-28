@@ -55,6 +55,7 @@ interface GameTableProps {
   preselectEnabled: boolean;
   onSend: (msg: ClientMessage) => void;
   onLeavePage: () => void;
+  onOpenReplay?: () => void;
   onOpenRules: () => void;
 }
 
@@ -78,6 +79,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   preselectEnabled,
   onSend,
   onLeavePage,
+  onOpenReplay,
   onOpenRules,
 }) => {
   const [now, setNow] = useState(() => Date.now());
@@ -1956,13 +1958,24 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={onLeavePage}
-                  className="mt-4 w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer"
-                >
-                  Retour à l&apos;accueil
-                </button>
+                <div className="mt-4 flex flex-col gap-2">
+                  {onOpenReplay && (
+                    <button
+                      type="button"
+                      onClick={onOpenReplay}
+                      className="w-full rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-extrabold py-2.5 transition cursor-pointer"
+                    >
+                      Revoir la partie
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onLeavePage}
+                    className="w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer"
+                  >
+                    Retour à l&apos;accueil
+                  </button>
+                </div>
               </div>
             </div>
           )}

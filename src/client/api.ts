@@ -3,6 +3,7 @@ import type {
   CardAppearance,
   CompetitorProfile,
   GameListItem,
+  GameReplayData,
   GlobalStats,
   LeaderboardEntry,
   QuestLeaderboardEntry,
@@ -196,6 +197,10 @@ export async function apiGetGames(
 ): Promise<{ games: GameListItem[] }> {
   const q = status ? `?status=${status}` : '';
   return apiFetch(`/api/games${q}`);
+}
+
+export async function apiGetGameReplay(code: string): Promise<{ replay: GameReplayData }> {
+  return apiFetch(`/api/games/${encodeURIComponent(code.trim().toUpperCase())}/replay`);
 }
 
 export async function apiFindGameByCode(

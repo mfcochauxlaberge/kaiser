@@ -270,6 +270,7 @@ export interface ProfileRecentGame {
   finishedAt: number;
   partnerName: string;
   opponentNames: string[];
+  hasReplay?: boolean;
 }
 
 export interface CompetitorProfile {
@@ -386,6 +387,7 @@ export interface GameListItem {
   createdAt: number;
   startedAt: number | null;
   finishedAt: number | null;
+  hasReplay?: boolean;
   players: Array<{
     seat: SeatIndex;
     username: string;
@@ -393,6 +395,60 @@ export interface GameListItem {
     botLevel: string | null;
     team: TeamIndex;
   }>;
+}
+
+export interface ReplayBidEvent {
+  seat: SeatIndex;
+  pass: boolean;
+  amount: number;
+  noTrump: boolean;
+  autoPlayed?: boolean;
+}
+
+export type ReplayPlayEvent =
+  | {
+      kind: 'card';
+      seat: SeatIndex;
+      card: Card;
+      autoPlayed?: boolean;
+    }
+  | {
+      kind: 'claim_all';
+      seat: SeatIndex;
+      claimedPile: ClaimedPileCard[];
+      remainingTricks: number;
+    };
+
+export interface ReplayRoundRecord {
+  roundNumber: number;
+  dealerSeat: SeatIndex;
+  initialHands: [Card[], Card[], Card[], Card[]];
+  bids: ReplayBidEvent[];
+  highestBid: {
+    seat: SeatIndex;
+    amount: number;
+    noTrump: boolean;
+  } | null;
+  trumpSuit: Suit | null;
+  plays: ReplayPlayEvent[];
+  summary: RoundSummary | null;
+}
+
+export interface GameReplayData {
+  version: 1;
+  gameId: string;
+  code: string;
+  mode: GameMode;
+  appearance: CardAppearance;
+  seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
+  rounds: ReplayRoundRecord[];
+  winningTeam: TeamIndex | null;
+  forfeitTeam: TeamIndex | null;
+  finalScores: [number, number];
+  eloChanges: EloChangeInfo[];
+  startedAt: number | null;
+  finishedAt: number | null;
+  reconstructed?: boolean;
 }
 
 // Client -> Server WebSocket actions

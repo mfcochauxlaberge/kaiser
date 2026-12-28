@@ -2,16 +2,22 @@ import {
   type AIModelSummary,
   type CardAppearance,
   type CompetitorProfile,
+  type EloChangeInfo,
   type GameListItem,
   type GameMode,
+  type GameReplayData,
   type GameStatus,
   type GlobalStats,
   type LeaderboardEntry,
   normalizeCardAppearance,
   type ProfileEloPoint,
   type ProfileRecentGame,
+  type ReplayRoundRecord,
+  type RoundSummary,
   type SeatIndex,
+  type SeatInfo,
   type StandoutPlayer,
+  type Suit,
   type TeamIndex,
 } from '../shared/types';
 import {
@@ -673,7 +679,8 @@ export default {
         const oneYearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
         const { results: histRows } = await env.DB.prepare(
           `SELECT eh.game_id, eh.seat, eh.elo_before, eh.elo_after, eh.delta, eh.created_at,
-                  g.code AS game_code, g.winning_team, g.team0_score, g.team1_score, g.finished_at
+                  g.code AS game_code, g.winning_team, g.team0_score, g.team1_score, g.finished_at,
+                  CASE WHEN g.replay_json IS NOT NULL THEN 1 ELSE 0 END AS has_replay
            FROM elo_history eh
            JOIN games g ON g.id = eh.game_id
            WHERE eh.entity_type = ? AND eh.entity_id = ?
@@ -773,6 +780,7 @@ export default {
               finishedAt: Number(r.finished_at ?? r.created_at ?? Date.now()),
               partnerName: partner?.username ?? 'Partenaire',
               opponentNames: opponents.map((o) => o.username),
+              hasReplay: Number(r.has_replay ?? 0) === 1,
             });
           }
         }
@@ -1327,7 +1335,11 @@ export default {
         await cleanupInactiveGames(env);
         const statusFilter = url.searchParams.get('status'); // 'active' | 'finished' | null
         let query = `
-          SELECT g.*, u.username AS host_username
+          SELECT g.id, g.code, g.mode, g.status, g.is_private, g.host_user_id,
+                 g.winning_team, g.team0_score, g.team1_score, g.rounds_played,
+                 g.created_at, g.started_at, g.finished_at,
+                 CASE WHEN g.replay_json IS NOT NULL THEN 1 ELSE 0 END AS has_replay,
+                 u.username AS host_username
           FROM games g
           JOIN users u ON u.id = g.host_user_id
         `;
@@ -1388,6 +1400,7 @@ export default {
               createdAt: Number(g.created_at),
               startedAt: g.started_at ? Number(g.started_at) : null,
               finishedAt: g.finished_at ? Number(g.finished_at) : null,
+              hasReplay: Number(g.has_replay ?? 0) === 1,
               players: rawPlayers,
             });
           }
@@ -1411,6 +1424,191 @@ export default {
           return json({ error: 'Aucune partie trouvée avec ce code.' }, 404);
         }
         return json({ game: row });
+      }
+
+      // Match /api/games/:code/replay (PUBLIC — no authentication required!)
+      const replayMatch = pathname.match(/^\/api\/games\/([A-Za-z0-9]+)\/replay$/);
+      if (replayMatch && request.method === 'GET') {
+        const code = replayMatch[1].toUpperCase();
+        const game = (await env.DB.prepare(
+          `SELECT id, code, mode, status, appearance, winning_team, forfeit_team,
+                  team0_score, team1_score, rounds_played, started_at, finished_at, replay_json
+           FROM games WHERE code = ?`
+        )
+          .bind(code)
+          .first()) as Record<string, unknown> | null;
+
+        if (!game) {
+          return json({ error: 'Partie introuvable.' }, 404);
+        }
+        if (String(game.status) !== 'finished') {
+          return json({ error: "Cette partie n'est pas encore terminée." }, 400);
+        }
+
+        // 1. Fast path: replay_json already stored in D1
+        if (typeof game.replay_json === 'string' && game.replay_json.length > 2) {
+          try {
+            const parsed = JSON.parse(game.replay_json) as GameReplayData;
+            return json({ replay: parsed });
+          } catch {
+            // fall through to DO reconstruction
+          }
+        }
+
+        // 2. Try reconstructing from GameRoom Durable Object storage (preserves full card-by-card history!)
+        try {
+          const doId = env.GAME_ROOM.idFromName(code);
+          const stub = env.GAME_ROOM.get(doId);
+          const doRes = await stub.fetch('https://room.internal/replay');
+          if (doRes.ok) {
+            const data = (await doRes.json()) as { replay?: GameReplayData };
+            if (data.replay && data.replay.rounds.length > 0) {
+              try {
+                await env.DB.prepare('UPDATE games SET replay_json = ? WHERE id = ?')
+                  .bind(JSON.stringify(data.replay), String(game.id))
+                  .run();
+              } catch {
+                // ignore cache write failure
+              }
+              return json({ replay: data.replay });
+            }
+          }
+        } catch {
+          // fall through to D1 round-summary reconstruction
+        }
+
+        // 3. Fallback: build round-by-round replay from D1 game_players + game_rounds + elo_history
+        const gameId = String(game.id);
+        const [{ results: pRows }, { results: rRows }, { results: eloRows }] = await Promise.all([
+          env.DB.prepare('SELECT * FROM game_players WHERE game_id = ? ORDER BY seat ASC')
+            .bind(gameId)
+            .all(),
+          env.DB.prepare('SELECT * FROM game_rounds WHERE game_id = ? ORDER BY round_number ASC')
+            .bind(gameId)
+            .all(),
+          env.DB.prepare('SELECT * FROM elo_history WHERE game_id = ? ORDER BY seat ASC')
+            .bind(gameId)
+            .all(),
+        ]);
+
+        const eloBySeat = new Map<number, Record<string, unknown>>();
+        for (const e of (eloRows ?? []) as Array<Record<string, unknown>>) {
+          eloBySeat.set(Number(e.seat), e);
+        }
+
+        const seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo] = [0, 1, 2, 3].map((idx) => {
+          const p = ((pRows ?? []) as Array<Record<string, unknown>>).find(
+            (row) => Number(row.seat) === idx
+          );
+          const e = eloBySeat.get(idx);
+          return {
+            seat: idx as SeatIndex,
+            team: (idx % 2) as TeamIndex,
+            occupied: Boolean(p),
+            userId: p?.user_id ? String(p.user_id) : null,
+            username: p?.username ? String(p.username) : `Siège ${idx + 1}`,
+            isBot: Number(p?.is_bot ?? 0) === 1,
+            botLevel: p?.bot_level ? String(p.bot_level) : null,
+            modelId: p?.model_id ? String(p.model_id) : null,
+            elo: e?.elo_after !== undefined ? Number(e.elo_after) : null,
+            connected: false,
+            ready: true,
+            partyId: null,
+          };
+        }) as [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
+
+        const eloChanges: EloChangeInfo[] = ((eloRows ?? []) as Array<Record<string, unknown>>).map(
+          (e) => ({
+            seat: Number(e.seat) as SeatIndex,
+            entityType: String(e.entity_type) === 'ai' ? 'ai' : 'user',
+            entityId: String(e.entity_id),
+            entityName: String(e.entity_name),
+            eloBefore: Number(e.elo_before ?? 1200),
+            eloAfter: Number(e.elo_after ?? 1200),
+            delta: Number(e.delta ?? 0),
+          })
+        );
+
+        const rounds: ReplayRoundRecord[] = ((rRows ?? []) as Array<Record<string, unknown>>).map(
+          (r) => {
+            const trumpSuit = r.trump_suit ? (String(r.trump_suit) as Suit) : null;
+            const bidderSeat = Number(r.bidder_seat) as SeatIndex;
+            const team0Tricks = Number(r.team0_tricks);
+            const team1Tricks = Number(r.team1_tricks);
+            const fiveHeartsTeam = Number(r.five_hearts_team) as TeamIndex;
+            const threeSpadesTeam = Number(r.three_spades_team) as TeamIndex;
+            const team0RawPts =
+              team0Tricks + (fiveHeartsTeam === 0 ? 5 : 0) + (threeSpadesTeam === 0 ? -3 : 0);
+            const team1RawPts =
+              team1Tricks + (fiveHeartsTeam === 1 ? 5 : 0) + (threeSpadesTeam === 1 ? -3 : 0);
+            const summary: RoundSummary = {
+              roundNumber: Number(r.round_number),
+              dealerSeat: Number(r.dealer_seat) as SeatIndex,
+              bidderSeat,
+              bidderTeam: (bidderSeat % 2) as TeamIndex,
+              bidAmount: Number(r.bid_amount),
+              bidNoTrump: Number(r.bid_no_trump ?? 0) === 1,
+              trumpSuit,
+              team0Tricks,
+              team1Tricks,
+              team0RawPts,
+              team1RawPts,
+              team0RoundPts: Number(r.team0_round_pts),
+              team1RoundPts: Number(r.team1_round_pts),
+              team0Total: Number(r.team0_total),
+              team1Total: Number(r.team1_total),
+              fiveHeartsTeam,
+              threeSpadesTeam,
+              bidSucceeded: Number(r.bid_succeeded) === 1,
+            };
+            return {
+              roundNumber: summary.roundNumber,
+              dealerSeat: summary.dealerSeat,
+              initialHands: [[], [], [], []],
+              bids: [
+                {
+                  seat: summary.bidderSeat,
+                  pass: false,
+                  amount: summary.bidAmount,
+                  noTrump: summary.bidNoTrump,
+                },
+              ],
+              highestBid: {
+                seat: summary.bidderSeat,
+                amount: summary.bidAmount,
+                noTrump: summary.bidNoTrump,
+              },
+              trumpSuit,
+              plays: [],
+              summary,
+            };
+          }
+        );
+
+        const fallbackReplay: GameReplayData = {
+          version: 1,
+          gameId,
+          code: String(game.code),
+          mode: String(game.mode ?? 'competitive') as GameMode,
+          appearance: normalizeCardAppearance(game.appearance),
+          seats,
+          rounds,
+          winningTeam:
+            game.winning_team === null || game.winning_team === undefined
+              ? null
+              : (Number(game.winning_team) as TeamIndex),
+          forfeitTeam:
+            game.forfeit_team === null || game.forfeit_team === undefined
+              ? null
+              : (Number(game.forfeit_team) as TeamIndex),
+          finalScores: [Number(game.team0_score ?? 0), Number(game.team1_score ?? 0)],
+          eloChanges,
+          startedAt: game.started_at ? Number(game.started_at) : null,
+          finishedAt: game.finished_at ? Number(game.finished_at) : null,
+          reconstructed: true,
+        };
+
+        return json({ replay: fallbackReplay });
       }
 
       // Match /api/games/:code/rounds

@@ -9,18 +9,32 @@ import { HomePage } from './pages/HomePage';
 import { PreferencesPage } from './pages/PreferencesPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { QuestsPage } from './pages/QuestsPage';
+import { ReplayPage } from './pages/ReplayPage';
 
 function parseRoute(pathname: string): {
   gameCode: string | null;
+  replayCode: string | null;
   partyCode: string | null;
   isPreferences: boolean;
   profileTarget: { type: 'user' | 'ai'; id: string } | null;
   questsTarget: { type: 'user' | 'ai'; id: string } | 'me' | null;
 } {
+  const replayMatch = pathname.match(/^\/revoir\/([A-Za-z0-9]+)\/?$/);
+  if (replayMatch) {
+    return {
+      gameCode: null,
+      replayCode: replayMatch[1].toUpperCase(),
+      partyCode: null,
+      isPreferences: false,
+      profileTarget: null,
+      questsTarget: null,
+    };
+  }
   const match = pathname.match(/^\/partie\/([A-Za-z0-9]+)\/?$/);
   if (match) {
     return {
       gameCode: match[1].toUpperCase(),
+      replayCode: null,
       partyCode: null,
       isPreferences: false,
       profileTarget: null,
@@ -31,6 +45,7 @@ function parseRoute(pathname: string): {
   if (partyMatch) {
     return {
       gameCode: null,
+      replayCode: null,
       partyCode: partyMatch[1].toUpperCase(),
       isPreferences: false,
       profileTarget: null,
@@ -40,6 +55,7 @@ function parseRoute(pathname: string): {
   if (pathname === '/preferences' || pathname === '/preferences/') {
     return {
       gameCode: null,
+      replayCode: null,
       partyCode: null,
       isPreferences: true,
       profileTarget: null,
@@ -49,6 +65,7 @@ function parseRoute(pathname: string): {
   if (pathname === '/quetes' || pathname === '/quetes/') {
     return {
       gameCode: null,
+      replayCode: null,
       partyCode: null,
       isPreferences: false,
       profileTarget: null,
@@ -59,6 +76,7 @@ function parseRoute(pathname: string): {
   if (questsMatch) {
     return {
       gameCode: null,
+      replayCode: null,
       partyCode: null,
       isPreferences: false,
       profileTarget: null,
@@ -72,6 +90,7 @@ function parseRoute(pathname: string): {
   if (profileMatch) {
     return {
       gameCode: null,
+      replayCode: null,
       partyCode: null,
       isPreferences: false,
       profileTarget: {
@@ -83,6 +102,7 @@ function parseRoute(pathname: string): {
   }
   return {
     gameCode: null,
+    replayCode: null,
     partyCode: null,
     isPreferences: false,
     profileTarget: null,
@@ -95,6 +115,7 @@ export const App: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(false);
   const initialRoute = parseRoute(window.location.pathname);
   const [gameCode, setGameCode] = useState<string | null>(initialRoute.gameCode);
+  const [replayCode, setReplayCode] = useState<string | null>(initialRoute.replayCode);
   const [initialPartyCode, setInitialPartyCode] = useState<string | null>(initialRoute.partyCode);
   const [recreatePartyOnReturn, setRecreatePartyOnReturn] = useState(false);
   const [kickedNotice, setKickedNotice] = useState<string | null>(null);
@@ -126,6 +147,7 @@ export const App: React.FC = () => {
     const onPopState = () => {
       const r = parseRoute(window.location.pathname);
       setGameCode(r.gameCode);
+      setReplayCode(r.replayCode);
       setInitialPartyCode(r.partyCode);
       setRecreatePartyOnReturn(false);
       setInPreferences(r.isPreferences);
@@ -139,6 +161,7 @@ export const App: React.FC = () => {
   const openGame = useCallback((code: string) => {
     const upper = code.toUpperCase();
     window.history.pushState({}, '', `/partie/${upper}`);
+    setReplayCode(null);
     setProfileTarget(null);
     setQuestsTarget(null);
     setInPreferences(false);
@@ -147,9 +170,22 @@ export const App: React.FC = () => {
     setGameCode(upper);
   }, []);
 
+  const openReplay = useCallback((code: string) => {
+    const upper = code.toUpperCase();
+    window.history.pushState({}, '', `/revoir/${upper}`);
+    setGameCode(null);
+    setProfileTarget(null);
+    setQuestsTarget(null);
+    setInPreferences(false);
+    setInitialPartyCode(null);
+    setRecreatePartyOnReturn(false);
+    setReplayCode(upper);
+  }, []);
+
   const openProfile = useCallback((type: 'user' | 'ai', id: string) => {
     window.history.pushState({}, '', `/profil/${type}/${encodeURIComponent(id)}`);
     setGameCode(null);
+    setReplayCode(null);
     setQuestsTarget(null);
     setInPreferences(false);
     setInitialPartyCode(null);
@@ -166,6 +202,7 @@ export const App: React.FC = () => {
       setQuestsTarget('me');
     }
     setGameCode(null);
+    setReplayCode(null);
     setProfileTarget(null);
     setInPreferences(false);
     setInitialPartyCode(null);
@@ -175,6 +212,7 @@ export const App: React.FC = () => {
   const openPreferences = useCallback(() => {
     window.history.pushState({}, '', '/preferences');
     setGameCode(null);
+    setReplayCode(null);
     setProfileTarget(null);
     setQuestsTarget(null);
     setInitialPartyCode(null);
@@ -185,6 +223,7 @@ export const App: React.FC = () => {
   const leaveToHome = useCallback(() => {
     window.history.pushState({}, '', '/');
     setGameCode(null);
+    setReplayCode(null);
     setProfileTarget(null);
     setQuestsTarget(null);
     setInPreferences(false);
@@ -221,6 +260,18 @@ export const App: React.FC = () => {
     );
   }
 
+  // Public replay viewer: accessible without logging in!
+  if (replayCode) {
+    return (
+      <ReplayPage
+        code={replayCode}
+        user={user}
+        onBack={leaveToHome}
+        onOpenProfile={user ? openProfile : undefined}
+      />
+    );
+  }
+
   if (!user) {
     return (
       <AuthPage
@@ -238,6 +289,7 @@ export const App: React.FC = () => {
           code={gameCode}
           user={user}
           onLeavePage={leaveToHome}
+          onOpenReplay={openReplay}
           onKicked={handleKickedFromRoom}
           onOpenRules={() => setRulesOpen(true)}
         />
@@ -262,6 +314,7 @@ export const App: React.FC = () => {
           currentUserId={user.id}
           onBack={leaveToHome}
           onOpenQuests={openQuests}
+          onOpenReplay={openReplay}
         />
       ) : (
         <HomePage
@@ -275,6 +328,7 @@ export const App: React.FC = () => {
             setUser(null);
             window.history.pushState({}, '', '/');
             setGameCode(null);
+            setReplayCode(null);
             setInitialPartyCode(null);
             setRecreatePartyOnReturn(false);
             setInPreferences(false);
@@ -283,6 +337,7 @@ export const App: React.FC = () => {
             setKickedNotice(null);
           }}
           onOpenGame={openGame}
+          onOpenReplay={openReplay}
           onOpenProfile={openProfile}
           onOpenQuests={openQuests}
           onOpenPreferences={openPreferences}

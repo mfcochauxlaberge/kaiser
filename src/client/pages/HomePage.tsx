@@ -65,6 +65,7 @@ interface HomePageProps {
   onRefreshUser: () => void;
   onLogout: () => void;
   onOpenGame: (code: string) => void;
+  onOpenReplay: (code: string) => void;
   onOpenProfile: (type: 'user' | 'ai', id: string) => void;
   onOpenQuests: (type?: 'user' | 'ai', id?: string) => void;
   onOpenPreferences: () => void;
@@ -80,6 +81,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onRefreshUser,
   onLogout,
   onOpenGame,
+  onOpenReplay,
   onOpenProfile,
   onOpenQuests,
   onOpenPreferences,
@@ -1039,6 +1041,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <th className="py-3 px-3 text-center">Pointage</th>
                         <th className="py-3 px-3 text-center">Rondes</th>
                         <th className="py-3 px-3 text-right">Date</th>
+                        <th className="py-3 px-3 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-stone-100">
@@ -1048,7 +1051,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         return (
                           <tr
                             key={g.id}
-                            onClick={() => onOpenGame(g.code)}
+                            onClick={() => onOpenReplay(g.code)}
                             className="hover:bg-stone-50 cursor-pointer transition"
                           >
                             <td className="py-3 px-3 font-mono font-bold text-stone-900">
@@ -1101,6 +1104,19 @@ export const HomePage: React.FC<HomePageProps> = ({
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })}
+                            </td>
+                            <td className="py-3 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenReplay(g.code);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-2.5 py-1 text-xs font-bold text-teal-800 transition cursor-pointer"
+                              >
+                                <Play className="w-3 h-3" />
+                                Revoir
+                              </button>
                             </td>
                           </tr>
                         );

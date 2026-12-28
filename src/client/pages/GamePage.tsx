@@ -15,6 +15,7 @@ interface GamePageProps {
   code: string;
   user: UserProfile;
   onLeavePage: () => void;
+  onOpenReplay: (code: string) => void;
   onKicked: (message: string, partyCode?: string | null) => void;
   onOpenRules: () => void;
 }
@@ -23,6 +24,7 @@ export const GamePage: React.FC<GamePageProps> = ({
   code,
   user,
   onLeavePage,
+  onOpenReplay,
   onKicked,
   onOpenRules,
 }) => {
@@ -186,6 +188,7 @@ export const GamePage: React.FC<GamePageProps> = ({
           preselectEnabled={user.preselectCard ?? true}
           onSend={sendMessage}
           onLeavePage={onLeavePage}
+          onOpenReplay={() => onOpenReplay(gameState.code)}
           onOpenRules={onOpenRules}
         />
       )}

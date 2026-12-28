@@ -13,11 +13,14 @@ import {
   formatCardLabelFr,
   GAME_EMOJIS,
   type GameMode,
+  type GameReplayData,
   type GameStatus,
   normalizeCardAppearance,
   PENALTY_CARD_ID,
   type PublicGameState,
   type QuestUnlockInfo,
+  type ReplayPlayEvent,
+  type ReplayRoundRecord,
   ROUND_END_TIMEOUT_MS,
   type RoundPhase,
   type RoundSummary,
@@ -43,6 +46,7 @@ import {
   isBidLegal,
   nextSeat,
   seatToTeam,
+  sortHand,
 } from './kaiser';
 import {
   AI_MODELS,
@@ -119,6 +123,9 @@ interface InternalRoomState {
   userBidStats: Record<string, { bidsWon: number; bidsMade: number }>;
   premadeTeams?: [boolean, boolean];
   anonymizePlayers?: boolean;
+  replayRounds?: ReplayRoundRecord[];
+  startedAt?: number | null;
+  finishedAt?: number | null;
 }
 
 function createEmptySeats(): [SeatInfo, SeatInfo, SeatInfo, SeatInfo] {
@@ -467,6 +474,17 @@ export class GameRoom extends DurableObject<Env> {
       await this.syncPlayersToD1();
       this.broadcastState();
       return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/replay' && request.method === 'GET') {
+      const room = await this.loadRoom();
+      if (!room || !room.initialized) {
+        return Response.json({ error: 'Partie introuvable.' }, { status: 404 });
+      }
+      if (room.status !== 'finished') {
+        return Response.json({ error: "Cette partie n'est pas encore terminée." }, { status: 400 });
+      }
+      return Response.json({ replay: this.buildReplayData() });
     }
 
     if (url.pathname === '/cleanup' && request.method === 'DELETE') {
@@ -1177,11 +1195,14 @@ export class GameRoom extends DurableObject<Env> {
     room.scores = [0, 0];
     room.roundsHistory = [];
     room.tricksHistory = [];
+    room.replayRounds = [];
     room.winningTeam = null;
     room.roundNumber = 0;
     room.dealerSeat = 3; // Round 1 dealer rotates to seat 0
 
     const now = Date.now();
+    room.startedAt = now;
+    room.finishedAt = null;
     await this.env.DB.prepare(
       "UPDATE games SET status = 'playing', started_at = ?, last_activity_at = ? WHERE id = ?"
     )
@@ -1215,6 +1236,23 @@ export class GameRoom extends DurableObject<Env> {
     room.turnSeat = nextSeat(room.dealerSeat);
     room.lastActionText = `Ronde ${room.roundNumber} — Enchères ouvertes !`;
 
+    if (!Array.isArray(room.replayRounds)) room.replayRounds = [];
+    room.replayRounds.push({
+      roundNumber: room.roundNumber,
+      dealerSeat: room.dealerSeat,
+      initialHands: [
+        sortHand(room.hands[0]),
+        sortHand(room.hands[1]),
+        sortHand(room.hands[2]),
+        sortHand(room.hands[3]),
+      ],
+      bids: [],
+      highestBid: null,
+      trumpSuit: null,
+      plays: [],
+      summary: null,
+    });
+
     await this.scheduleTurnAlarm();
     await this.saveRoom();
     this.broadcastState();
@@ -1236,6 +1274,17 @@ export class GameRoom extends DurableObject<Env> {
       noTrump: pass ? false : Boolean(noTrump),
     };
     room.bids.push(entry);
+
+    const curReplayRound = room.replayRounds?.[room.replayRounds.length - 1];
+    if (curReplayRound && curReplayRound.roundNumber === room.roundNumber) {
+      curReplayRound.bids.push({
+        seat: entry.seat,
+        pass: entry.pass,
+        amount: entry.amount,
+        noTrump: entry.noTrump,
+        ...(autoPlayed ? { autoPlayed: true } : {}),
+      });
+    }
 
     if (!pass) {
       room.highestBid = {
@@ -1260,6 +1309,9 @@ export class GameRoom extends DurableObject<Env> {
     // Trump is defined by the first card played.
     const winner = room.highestBid ?? { seat: nextSeat(room.dealerSeat), amount: 1, noTrump: false };
     room.highestBid = { seat: winner.seat, amount: winner.amount, noTrump: false };
+    if (curReplayRound && curReplayRound.roundNumber === room.roundNumber) {
+      curReplayRound.highestBid = { ...room.highestBid };
+    }
     const winnerName = room.seats[winner.seat].username ?? `Siège ${winner.seat + 1}`;
 
     room.noTrump = false;
@@ -1295,6 +1347,19 @@ export class GameRoom extends DurableObject<Env> {
 
     room.currentTrick.push({ seat, card });
     room.playedCards.push(card);
+
+    const curReplayRound = room.replayRounds?.[room.replayRounds.length - 1];
+    if (curReplayRound && curReplayRound.roundNumber === room.roundNumber) {
+      if (definedTrump) {
+        curReplayRound.trumpSuit = card.suit;
+      }
+      curReplayRound.plays.push({
+        kind: 'card',
+        seat,
+        card,
+        ...(autoPlayed ? { autoPlayed: true } : {}),
+      });
+    }
 
     const playerName = room.seats[seat].username ?? `Siège ${seat + 1}`;
     const prefix = autoPlayed ? '⏱️ Auto — ' : '';
@@ -1447,6 +1512,16 @@ export class GameRoom extends DurableObject<Env> {
       claimedTricksCount: remainingTricks,
     });
 
+    const curReplayRound = room.replayRounds?.[room.replayRounds.length - 1];
+    if (curReplayRound && curReplayRound.roundNumber === room.roundNumber) {
+      curReplayRound.plays.push({
+        kind: 'claim_all',
+        seat,
+        claimedPile: [...room.claimedPile],
+        remainingTricks,
+      });
+    }
+
     room.currentTrick = [];
     room.lastTrick = null;
     room.hands = [[], [], [], []];
@@ -1509,6 +1584,11 @@ export class GameRoom extends DurableObject<Env> {
 
     room.scores = newScores;
     room.roundsHistory.push(summary);
+
+    const curReplayRound = room.replayRounds?.[room.replayRounds.length - 1];
+    if (curReplayRound && curReplayRound.roundNumber === room.roundNumber) {
+      curReplayRound.summary = summary;
+    }
 
     const bidderInfo = room.seats[highest.seat];
     if (!bidderInfo.isBot && bidderInfo.userId) {
@@ -1940,19 +2020,113 @@ export class GameRoom extends DurableObject<Env> {
     ]);
   }
 
+  private buildReplayData(): GameReplayData {
+    const room = this.room!;
+    let rounds: ReplayRoundRecord[];
+    let reconstructed = false;
+
+    if (Array.isArray(room.replayRounds) && room.replayRounds.length > 0) {
+      rounds = room.replayRounds;
+    } else {
+      reconstructed = true;
+      rounds = room.roundsHistory.map((summary) => {
+        const roundTricks = room.tricksHistory
+          .filter((t) => t.roundNumber === summary.roundNumber)
+          .sort((a, b) => a.trickNumber - b.trickNumber);
+        const seatCards: [Card[], Card[], Card[], Card[]] = [[], [], [], []];
+        const plays: ReplayPlayEvent[] = [];
+
+        for (const trick of roundTricks) {
+          for (const tc of trick.cards) {
+            seatCards[tc.seat].push(tc.card);
+          }
+          if (trick.isClaimAll) {
+            const claimedPile: ClaimedPileCard[] = trick.cards.map((tc, idx) => ({
+              card: tc.card,
+              seat: tc.seat,
+              offsetX: ((idx * 5) % 13) - 6,
+              offsetY: ((idx * 7) % 13) - 6,
+              rotation: ((idx * 11) % 25) - 12,
+            }));
+            plays.push({
+              kind: 'claim_all',
+              seat: trick.winnerSeat,
+              claimedPile,
+              remainingTricks: trick.claimedTricksCount ?? Math.max(1, Math.floor(trick.cards.length / 4)),
+            });
+          } else {
+            for (const tc of trick.cards) {
+              plays.push({
+                kind: 'card',
+                seat: tc.seat,
+                card: tc.card,
+              });
+            }
+          }
+        }
+
+        return {
+          roundNumber: summary.roundNumber,
+          dealerSeat: summary.dealerSeat,
+          initialHands: [
+            sortHand(seatCards[0]),
+            sortHand(seatCards[1]),
+            sortHand(seatCards[2]),
+            sortHand(seatCards[3]),
+          ],
+          bids: [
+            {
+              seat: summary.bidderSeat,
+              pass: false,
+              amount: summary.bidAmount,
+              noTrump: summary.bidNoTrump,
+            },
+          ],
+          highestBid: {
+            seat: summary.bidderSeat,
+            amount: summary.bidAmount,
+            noTrump: summary.bidNoTrump,
+          },
+          trumpSuit: summary.trumpSuit,
+          plays,
+          summary,
+        };
+      });
+    }
+
+    return {
+      version: 1,
+      gameId: room.gameId,
+      code: room.code,
+      mode: room.mode,
+      appearance: room.appearance,
+      seats: room.seats.map((s) => ({ ...s })) as [SeatInfo, SeatInfo, SeatInfo, SeatInfo],
+      rounds,
+      winningTeam: room.winningTeam,
+      forfeitTeam: room.forfeitTeam,
+      finalScores: [room.scores[0], room.scores[1]],
+      eloChanges: [...room.eloChanges],
+      startedAt: room.startedAt ?? null,
+      finishedAt: room.finishedAt ?? null,
+      ...(reconstructed ? { reconstructed: true } : {}),
+    };
+  }
+
   private async persistGameFinishToD1(
     winningTeam: TeamIndex,
     forfeitTeam: TeamIndex | null
   ): Promise<void> {
     const room = this.room!;
     const now = Date.now();
+    room.finishedAt = now;
 
-    // Practice mode: never affects Elo, user stats, AI stats, or community history
+    // Practice mode: never affects Elo, user stats, AI stats, or community history (still save replay_json)
     if (room.mode === 'practice') {
+      const replayJson = JSON.stringify(this.buildReplayData());
       await this.env.DB.prepare(
         `UPDATE games
          SET status = 'finished', winning_team = ?, forfeit_team = ?, team0_score = ?, team1_score = ?,
-             rounds_played = ?, finished_at = ?
+             rounds_played = ?, finished_at = ?, replay_json = ?
          WHERE id = ?`
       )
         .bind(
@@ -1962,6 +2136,7 @@ export class GameRoom extends DurableObject<Env> {
           room.scores[1],
           room.roundNumber,
           now,
+          replayJson,
           room.gameId
         )
         .run();
@@ -2101,6 +2276,16 @@ export class GameRoom extends DurableObject<Env> {
     }
 
     await this.env.DB.batch(stmts);
+
+    // Save complete replay_json (now including final eloChanges!)
+    try {
+      const replayJson = JSON.stringify(this.buildReplayData());
+      await this.env.DB.prepare('UPDATE games SET replay_json = ? WHERE id = ?')
+        .bind(replayJson, room.gameId)
+        .run();
+    } catch (err) {
+      console.error('Failed to persist replay_json:', err);
+    }
 
     // Evaluate & unlock quests for all 4 players in competitive games (practice ignored)
     if (room.mode === 'competitive') {
