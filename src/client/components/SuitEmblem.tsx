@@ -305,29 +305,41 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
         </svg>
       );
     }
-    // EN: Neptune — planète bleue à anneau (Bleu)
+    // EN: Neptune — planète bleue pleine avec anneau incliné devant/derrière (Bleu)
     return (
       <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
-        <circle cx="16" cy="16" r="8.4" fill={fill} />
-        <ellipse
-          cx="16"
-          cy="16"
-          rx="14"
-          ry="4.3"
-          transform="rotate(-24 16 16)"
-          stroke={innerDotFill}
-          strokeWidth="4.4"
-        />
-        <ellipse
-          cx="16"
-          cy="16"
-          rx="14"
-          ry="4.3"
-          transform="rotate(-24 16 16)"
-          stroke={fill}
-          strokeWidth="2.4"
-        />
-        <path d="M9.4 13.8C12 12.2 16.5 11.4 21.2 12.4" stroke={innerDotFill} strokeWidth="1.4" strokeLinecap="round" />
+        <g transform="rotate(-24 16 16)">
+          {/* Back half of ring */}
+          <path
+            d="M2.5 16A13.5 4.2 0 0 1 29.5 16"
+            stroke={fill}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          {/* Solid planet sphere */}
+          <circle cx="16" cy="16" r="8.6" fill={fill} />
+          {/* Subtle atmospheric band highlight */}
+          <path
+            d="M9.6 13.2C12.2 12 16.4 11.6 22.4 13.2"
+            stroke={innerDotFill}
+            strokeWidth="1.25"
+            strokeLinecap="round"
+            opacity="0.85"
+          />
+          {/* Front half of ring with clean parchment separation */}
+          <path
+            d="M2.5 16A13.5 4.2 0 0 0 29.5 16"
+            stroke={innerDotFill}
+            strokeWidth="4.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M2.5 16A13.5 4.2 0 0 0 29.5 16"
+            stroke={fill}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </g>
       </svg>
     );
   }
