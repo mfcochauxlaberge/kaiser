@@ -126,11 +126,6 @@ const LARGE_EMBLEM_APPEARANCES = new Set<CardAppearance>([
   'elements',
   'pokemon',
   'fruits',
-  'wildlife',
-  'gems',
-  'cosmos',
-  'seasons',
-  'medieval',
 ]);
 
 export const PlayingCard: React.FC<PlayingCardProps> = ({
