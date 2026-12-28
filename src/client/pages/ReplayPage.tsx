@@ -21,8 +21,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BONUS_CARD_ID,
+  type Card,
   type GameReplayData,
+  PENALTY_CARD_ID,
   type SeatIndex,
+  SUIT_COLORS,
   SUIT_NAMES_FR,
   TARGET_SCORE,
   type TeamIndex,
@@ -353,25 +357,41 @@ export const ReplayPage: React.FC<ReplayPageProps> = ({
           {cards.map((c, idx) => (
             <div
               key={c.id}
-              style={{ marginTop: idx === 0 ? 0 : -26 }}
-              className="w-8 h-10 rounded-md bg-gradient-to-br from-teal-700 to-teal-900 border border-amber-200/80 shadow-xs"
+              style={{ marginTop: idx === 0 ? 0 : -22 }}
+              className="w-8 h-9 rounded-md bg-gradient-to-br from-teal-700 to-teal-900 border border-amber-200/80 shadow-xs"
             />
           ))}
         </div>
       );
     }
     return (
-      <div className="flex flex-col items-center justify-center">
-        {cards.map((c, idx) => (
-          <div key={c.id} style={{ marginTop: idx === 0 ? 0 : -24, zIndex: idx + 1 }}>
-            <PlayingCard
-              card={c}
-              size="xs"
-              isTrump={frame.trumpSuit !== null && c.suit === frame.trumpSuit}
-              appearance={replay.appearance}
-            />
-          </div>
-        ))}
+      <div className="flex flex-col items-center gap-0.5 sm:gap-1">
+        {cards.map((c: Card) => {
+          const isTrump = frame.trumpSuit !== null && c.suit === frame.trumpSuit;
+          const isBonus = c.id === BONUS_CARD_ID;
+          const isPenalty = c.id === PENALTY_CARD_ID;
+          const colors = SUIT_COLORS[c.suit];
+          return (
+            <div
+              key={c.id}
+              style={{
+                background: isTrump ? colors.soft : '#fdf8ec',
+                borderColor: isTrump ? colors.main : '#c7b89c',
+                color: colors.dark,
+              }}
+              className="w-[46px] sm:w-[58px] h-[22px] sm:h-[26px] rounded-md border px-1 sm:px-1.5 flex items-center justify-between shadow-2xs select-none"
+            >
+              <span className="font-serif font-extrabold text-[11px] sm:text-xs leading-none">
+                {c.rank === '0' ? (isBonus ? '+5' : isPenalty ? '-3' : '0') : c.rank}
+              </span>
+              <SuitEmblem
+                suit={c.suit}
+                appearance={replay.appearance}
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+              />
+            </div>
+          );
+        })}
       </div>
     );
   };
@@ -622,6 +642,11 @@ export const ReplayPage: React.FC<ReplayPageProps> = ({
             <div className="flex flex-col items-center gap-1.5 z-10 shrink-0">
               {renderSeatPill(topSeat)}
               {renderMiniHandHorizontal(topSeat)}
+              <div className="max-w-full px-1">
+                <div className="rounded-full bg-white/92 backdrop-blur-xs border border-stone-200/90 px-3 py-0.5 text-[11px] sm:text-xs font-bold text-stone-800 shadow-xs text-center truncate">
+                  {frame.actionText}
+                </div>
+              </div>
             </div>
 
             {/* Middle Area: Left + Center Trick + Right */}
@@ -634,12 +659,6 @@ export const ReplayPage: React.FC<ReplayPageProps> = ({
 
               {/* Center Play Area */}
               <div className="flex-1 h-full flex items-center justify-center relative min-w-0">
-                {/* Action Pill at top of center */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 z-20 max-w-[95%]">
-                  <div className="rounded-full bg-white/92 backdrop-blur-xs border border-stone-200/90 px-3 py-1 text-[11px] sm:text-xs font-bold text-stone-800 shadow-xs text-center truncate">
-                    {frame.actionText}
-                  </div>
-                </div>
 
                 {/* Claim All pile */}
                 {frame.kind === 'claim_all' && frame.claimedPile.length > 0 && (
@@ -690,18 +709,18 @@ export const ReplayPage: React.FC<ReplayPageProps> = ({
 
                 {/* Active Trick Cards (4 positions stacked in play order) */}
                 {(frame.kind === 'card' || frame.kind === 'trick_end') && (
-                  <div className="relative w-[220px] h-[210px] sm:w-[270px] sm:h-[250px] flex items-center justify-center">
+                  <div className="relative w-[195px] h-[200px] sm:w-[290px] sm:h-[260px] flex items-center justify-center">
                     {(['top', 'left', 'right', 'bottom'] as const).map((pos) => {
                       const slot = trickCardByPos[pos];
                       if (!slot) return null;
                       const posClass =
                         pos === 'top'
-                          ? 'top-1 left-1/2 -translate-x-1/2'
+                          ? 'top-0 left-1/2 -translate-x-1/2'
                           : pos === 'bottom'
-                            ? 'bottom-1 left-1/2 -translate-x-1/2'
+                            ? 'bottom-0 left-1/2 -translate-x-1/2'
                             : pos === 'left'
-                              ? 'left-1 top-1/2 -translate-y-1/2'
-                              : 'right-1 top-1/2 -translate-y-1/2';
+                              ? 'left-0 top-1/2 -translate-y-1/2'
+                              : 'right-0 top-1/2 -translate-y-1/2';
                       return (
                         <div
                           key={pos}
