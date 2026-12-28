@@ -17,6 +17,7 @@ import {
   normalizeCardAppearance,
   PENALTY_CARD_ID,
   type PublicGameState,
+  type QuestUnlockInfo,
   ROUND_END_TIMEOUT_MS,
   type RoundPhase,
   type RoundSummary,
@@ -50,6 +51,7 @@ import {
   safeChooseModelCard,
   syncAIModelsToD1,
 } from './models';
+import { evaluateAndUnlockQuestsForFinishedGame, type FinishedGameQuestSeat } from './quests';
 
 interface SocketMeta {
   userId: string;
@@ -98,6 +100,7 @@ interface InternalRoomState {
   winningTeam: TeamIndex | null;
   forfeitTeam: TeamIndex | null;
   eloChanges: EloChangeInfo[];
+  newlyUnlockedQuests?: QuestUnlockInfo[];
   readyForNextRoundSeats: SeatIndex[];
   lastActionText: string | null;
   claimedBySeat: SeatIndex | null;
@@ -1712,6 +1715,7 @@ export class GameRoom extends DurableObject<Env> {
       winningTeam: room.winningTeam,
       forfeitTeam: room.forfeitTeam ?? null,
       eloChanges: room.eloChanges ?? [],
+      newlyUnlockedQuests: room.newlyUnlockedQuests ?? [],
       readyForNextRoundSeats: room.readyForNextRoundSeats ?? [],
       mySeat,
       isSpectator,
@@ -2097,5 +2101,43 @@ export class GameRoom extends DurableObject<Env> {
     }
 
     await this.env.DB.batch(stmts);
+
+    // Evaluate & unlock quests for all 4 players in competitive games (practice ignored)
+    if (room.mode === 'competitive') {
+      const questSeats: FinishedGameQuestSeat[] = [];
+      for (const s of room.seats) {
+        const change = room.eloChanges.find((c) => c.seat === s.seat);
+        if (!s.isBot && s.userId) {
+          questSeats.push({
+            seat: s.seat,
+            team: s.team,
+            entityType: 'user',
+            entityId: s.userId,
+            eloAfter: change?.eloAfter ?? s.elo ?? DEFAULT_ELO,
+          });
+        } else if (s.modelId) {
+          questSeats.push({
+            seat: s.seat,
+            team: s.team,
+            entityType: 'ai',
+            entityId: s.modelId,
+            eloAfter: change?.eloAfter ?? s.elo ?? DEFAULT_ELO,
+          });
+        }
+      }
+      try {
+        room.newlyUnlockedQuests = await evaluateAndUnlockQuestsForFinishedGame(this.env, {
+          gameId: room.gameId,
+          winningTeam,
+          forfeitTeam,
+          scores: room.scores,
+          roundsHistory: room.roundsHistory,
+          seats: questSeats,
+          now,
+        });
+      } catch {
+        room.newlyUnlockedQuests = [];
+      }
+    }
   }
 }

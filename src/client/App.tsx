@@ -8,12 +8,14 @@ import { GamePage } from './pages/GamePage';
 import { HomePage } from './pages/HomePage';
 import { PreferencesPage } from './pages/PreferencesPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { QuestsPage } from './pages/QuestsPage';
 
 function parseRoute(pathname: string): {
   gameCode: string | null;
   partyCode: string | null;
   isPreferences: boolean;
   profileTarget: { type: 'user' | 'ai'; id: string } | null;
+  questsTarget: { type: 'user' | 'ai'; id: string } | 'me' | null;
 } {
   const match = pathname.match(/^\/partie\/([A-Za-z0-9]+)\/?$/);
   if (match) {
@@ -22,6 +24,7 @@ function parseRoute(pathname: string): {
       partyCode: null,
       isPreferences: false,
       profileTarget: null,
+      questsTarget: null,
     };
   }
   const partyMatch = pathname.match(/^\/equipe\/([A-Za-z0-9]+)\/?$/);
@@ -31,10 +34,39 @@ function parseRoute(pathname: string): {
       partyCode: partyMatch[1].toUpperCase(),
       isPreferences: false,
       profileTarget: null,
+      questsTarget: null,
     };
   }
   if (pathname === '/preferences' || pathname === '/preferences/') {
-    return { gameCode: null, partyCode: null, isPreferences: true, profileTarget: null };
+    return {
+      gameCode: null,
+      partyCode: null,
+      isPreferences: true,
+      profileTarget: null,
+      questsTarget: null,
+    };
+  }
+  if (pathname === '/quetes' || pathname === '/quetes/') {
+    return {
+      gameCode: null,
+      partyCode: null,
+      isPreferences: false,
+      profileTarget: null,
+      questsTarget: 'me',
+    };
+  }
+  const questsMatch = pathname.match(/^\/quetes\/(user|ai)\/([^/]+)\/?$/);
+  if (questsMatch) {
+    return {
+      gameCode: null,
+      partyCode: null,
+      isPreferences: false,
+      profileTarget: null,
+      questsTarget: {
+        type: questsMatch[1] as 'user' | 'ai',
+        id: decodeURIComponent(questsMatch[2]),
+      },
+    };
   }
   const profileMatch = pathname.match(/^\/profil\/(user|ai)\/([^/]+)\/?$/);
   if (profileMatch) {
@@ -46,9 +78,16 @@ function parseRoute(pathname: string): {
         type: profileMatch[1] as 'user' | 'ai',
         id: decodeURIComponent(profileMatch[2]),
       },
+      questsTarget: null,
     };
   }
-  return { gameCode: null, partyCode: null, isPreferences: false, profileTarget: null };
+  return {
+    gameCode: null,
+    partyCode: null,
+    isPreferences: false,
+    profileTarget: null,
+    questsTarget: null,
+  };
 }
 
 export const App: React.FC = () => {
@@ -62,6 +101,9 @@ export const App: React.FC = () => {
   const [inPreferences, setInPreferences] = useState<boolean>(initialRoute.isPreferences);
   const [profileTarget, setProfileTarget] = useState<{ type: 'user' | 'ai'; id: string } | null>(
     initialRoute.profileTarget
+  );
+  const [questsTarget, setQuestsTarget] = useState<{ type: 'user' | 'ai'; id: string } | 'me' | null>(
+    initialRoute.questsTarget
   );
   const [rulesOpen, setRulesOpen] = useState(false);
 
@@ -88,6 +130,7 @@ export const App: React.FC = () => {
       setRecreatePartyOnReturn(false);
       setInPreferences(r.isPreferences);
       setProfileTarget(r.profileTarget);
+      setQuestsTarget(r.questsTarget);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -97,6 +140,7 @@ export const App: React.FC = () => {
     const upper = code.toUpperCase();
     window.history.pushState({}, '', `/partie/${upper}`);
     setProfileTarget(null);
+    setQuestsTarget(null);
     setInPreferences(false);
     setInitialPartyCode(null);
     setRecreatePartyOnReturn(false);
@@ -106,16 +150,33 @@ export const App: React.FC = () => {
   const openProfile = useCallback((type: 'user' | 'ai', id: string) => {
     window.history.pushState({}, '', `/profil/${type}/${encodeURIComponent(id)}`);
     setGameCode(null);
+    setQuestsTarget(null);
     setInPreferences(false);
     setInitialPartyCode(null);
     setRecreatePartyOnReturn(false);
     setProfileTarget({ type, id });
   }, []);
 
+  const openQuests = useCallback((type?: 'user' | 'ai', id?: string) => {
+    if (type && id) {
+      window.history.pushState({}, '', `/quetes/${type}/${encodeURIComponent(id)}`);
+      setQuestsTarget({ type, id });
+    } else {
+      window.history.pushState({}, '', '/quetes');
+      setQuestsTarget('me');
+    }
+    setGameCode(null);
+    setProfileTarget(null);
+    setInPreferences(false);
+    setInitialPartyCode(null);
+    setRecreatePartyOnReturn(false);
+  }, []);
+
   const openPreferences = useCallback(() => {
     window.history.pushState({}, '', '/preferences');
     setGameCode(null);
     setProfileTarget(null);
+    setQuestsTarget(null);
     setInitialPartyCode(null);
     setRecreatePartyOnReturn(false);
     setInPreferences(true);
@@ -125,6 +186,7 @@ export const App: React.FC = () => {
     window.history.pushState({}, '', '/');
     setGameCode(null);
     setProfileTarget(null);
+    setQuestsTarget(null);
     setInPreferences(false);
     setInitialPartyCode(null);
     setRecreatePartyOnReturn(false);
@@ -136,6 +198,7 @@ export const App: React.FC = () => {
       window.history.pushState({}, '', '/');
       setGameCode(null);
       setProfileTarget(null);
+      setQuestsTarget(null);
       setInPreferences(false);
       setKickedNotice(message);
       if (partyCode) {
@@ -184,12 +247,21 @@ export const App: React.FC = () => {
           onUserUpdated={(updated) => setUser(updated)}
           onBack={leaveToHome}
         />
+      ) : questsTarget ? (
+        <QuestsPage
+          entityType={questsTarget === 'me' ? 'user' : questsTarget.type}
+          entityId={questsTarget === 'me' ? user.id : questsTarget.id}
+          currentUserId={user.id}
+          onBack={leaveToHome}
+          onOpenProfile={openProfile}
+        />
       ) : profileTarget ? (
         <ProfilePage
           entityType={profileTarget.type}
           entityId={profileTarget.id}
           currentUserId={user.id}
           onBack={leaveToHome}
+          onOpenQuests={openQuests}
         />
       ) : (
         <HomePage
@@ -207,10 +279,12 @@ export const App: React.FC = () => {
             setRecreatePartyOnReturn(false);
             setInPreferences(false);
             setProfileTarget(null);
+            setQuestsTarget(null);
             setKickedNotice(null);
           }}
           onOpenGame={openGame}
           onOpenProfile={openProfile}
+          onOpenQuests={openQuests}
           onOpenPreferences={openPreferences}
           onOpenRules={() => setRulesOpen(true)}
         />

@@ -5,6 +5,8 @@ import type {
   GameListItem,
   GlobalStats,
   LeaderboardEntry,
+  QuestLeaderboardEntry,
+  QuestsPageData,
   UserProfile,
 } from '../shared/types';
 
@@ -128,6 +130,17 @@ export async function apiGetProfile(
 
 export async function apiGetGlobalStats(): Promise<{ stats: GlobalStats }> {
   return apiFetch('/api/stats');
+}
+
+export async function apiGetQuests(
+  type: 'user' | 'ai',
+  id: string
+): Promise<{ data: QuestsPageData }> {
+  return apiFetch(`/api/quests/${encodeURIComponent(type)}/${encodeURIComponent(id)}`);
+}
+
+export async function apiGetQuestLeaderboard(): Promise<{ entries: QuestLeaderboardEntry[] }> {
+  return apiFetch('/api/quests-leaderboard');
 }
 
 export function buildMatchmakingWsUrl(party?: string, createIfMissing?: boolean): string {

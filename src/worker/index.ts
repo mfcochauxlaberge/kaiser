@@ -26,7 +26,9 @@ import {
   verifyPassword,
 } from './auth';
 import type { Env } from './env';
+import { TOTAL_QUESTS_COUNT } from '../shared/quests';
 import { AI_MODELS, syncAIModelsToD1 } from './models';
+import { getQuestLeaderboard, getQuestsPageData } from './quests';
 
 export { GameRoom } from './GameRoom';
 export { Matchmaker } from './Matchmaker';
@@ -797,6 +799,13 @@ export default {
             ? Math.round(Number(bidRow.avg_bid) * 100) / 100
             : null;
 
+        const questCountRow = (await env.DB.prepare(
+          'SELECT COUNT(*) AS cnt FROM entity_quests WHERE entity_type = ? AND entity_id = ?'
+        )
+          .bind(entityType, entityId)
+          .first()
+          .catch(() => null)) as { cnt?: number } | null;
+
         const profile: CompetitorProfile = {
           id: entityId,
           type: entityType,
@@ -813,12 +822,31 @@ export default {
           bidsMade: roundBidsWon > 0 ? roundBidsMade : bidsMade,
           avgBid,
           currentStreak,
+          questsCompleted: Number(questCountRow?.cnt ?? 0),
+          questsTotal: TOTAL_QUESTS_COUNT,
           createdAt,
           eloHistory,
           recentGames,
         };
 
         return json({ profile });
+      }
+
+      // ===== QUESTS =====
+      if (pathname === '/api/quests-leaderboard' && request.method === 'GET') {
+        const entries = await getQuestLeaderboard(env);
+        return json({ entries });
+      }
+
+      const questsMatch = pathname.match(/^\/api\/quests\/(user|ai)\/([^/]+)$/);
+      if (questsMatch && request.method === 'GET') {
+        const entityType = questsMatch[1] as 'user' | 'ai';
+        const entityId = decodeURIComponent(questsMatch[2]);
+        const data = await getQuestsPageData(env, entityType, entityId);
+        if (!data) {
+          return json({ error: 'Joueur introuvable.' }, 404);
+        }
+        return json({ data });
       }
 
       // ===== COMPETITIVE MATCHMAKING WS =====

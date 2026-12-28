@@ -73,6 +73,15 @@ export interface EloChangeInfo {
   delta: number;
 }
 
+export interface QuestUnlockInfo {
+  seat: SeatIndex;
+  entityType: 'user' | 'ai';
+  entityId: string;
+  questId: string;
+  title: string;
+  description: string;
+}
+
 export interface SpectatorInfo {
   userId: string;
   username: string;
@@ -164,6 +173,7 @@ export interface PublicGameState {
   winningTeam: TeamIndex | null;
   forfeitTeam: TeamIndex | null;
   eloChanges: EloChangeInfo[];
+  newlyUnlockedQuests?: QuestUnlockInfo[];
   readyForNextRoundSeats: SeatIndex[];
   // Viewer-specific
   mySeat: SeatIndex | null;
@@ -266,9 +276,43 @@ export interface CompetitorProfile {
   bidsMade?: number;
   avgBid: number | null;
   currentStreak: { type: 'win' | 'loss'; count: number } | null;
+  questsCompleted: number;
+  questsTotal: number;
   createdAt: number;
   eloHistory: ProfileEloPoint[];
   recentGames: ProfileRecentGame[];
+}
+
+export interface QuestProgressItem {
+  id: string;
+  unlocked: boolean;
+  unlockedAt: number | null;
+  currentValue: number | null;
+  targetValue: number | null;
+  globalUnlockPct: number;
+  globalUnlockCount: number;
+}
+
+export interface QuestsPageData {
+  entityType: 'user' | 'ai';
+  entityId: string;
+  entityName: string;
+  elo: number;
+  completedCount: number;
+  totalCount: number;
+  totalEntities: number;
+  quests: QuestProgressItem[];
+}
+
+export interface QuestLeaderboardEntry {
+  id: string;
+  type: 'user' | 'ai';
+  name: string;
+  elo: number;
+  completedCount: number;
+  totalCount: number;
+  completionPct: number;
+  lastUnlockedAt: number | null;
 }
 
 export interface AIModelSummary {

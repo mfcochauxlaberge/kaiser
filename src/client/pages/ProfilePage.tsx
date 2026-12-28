@@ -7,6 +7,7 @@ import {
   Flame,
   History,
   Loader2,
+  Target,
   TrendingDown,
   TrendingUp,
   Trophy,
@@ -21,6 +22,7 @@ interface ProfilePageProps {
   entityId: string;
   currentUserId: string;
   onBack: () => void;
+  onOpenQuests: (type: 'user' | 'ai', id: string) => void;
 }
 
 type ChartRange = 50 | 100 | 200;
@@ -43,6 +45,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   entityId,
   currentUserId,
   onBack,
+  onOpenQuests,
 }) => {
   const [profile, setProfile] = useState<CompetitorProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -403,6 +406,38 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Quests Completion Summary Bar */}
+          {(() => {
+            const pct =
+              profile.questsTotal > 0
+                ? Math.round((profile.questsCompleted / profile.questsTotal) * 100)
+                : 0;
+            return (
+              <button
+                type="button"
+                onClick={() => onOpenQuests(profile.type, profile.id)}
+                className="w-full rounded-2xl bg-stone-50 hover:bg-teal-50/70 border border-stone-200 hover:border-teal-300 p-4 text-left transition cursor-pointer space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-stone-800 inline-flex items-center gap-1.5">
+                    <Target className="w-4 h-4 text-teal-600" />
+                    Complétion des quêtes
+                  </span>
+                  <span className="font-mono text-xs sm:text-sm font-extrabold text-teal-800">
+                    {profile.questsCompleted} / {profile.questsTotal}{' '}
+                    <span className="text-stone-500 font-semibold">({pct}%)</span>
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-stone-200/80 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-teal-500 to-emerald-500"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </button>
+            );
+          })()}
         </div>
 
         {/* Elo Evolution Chart Card */}

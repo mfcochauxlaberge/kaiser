@@ -15,6 +15,7 @@ import {
   Loader2,
   Sparkles,
   Swords,
+  Target,
   TrendingDown,
   TrendingUp,
   Trophy,
@@ -1870,6 +1871,36 @@ export const GameTable: React.FC<GameTableProps> = ({
                               : 'Rang maximal atteint !'}
                           </div>
                         </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Newly unlocked quests for the viewer */}
+                {(() => {
+                  const myNewQuests =
+                    state.mySeat !== null
+                      ? (state.newlyUnlockedQuests ?? []).filter((q) => q.seat === state.mySeat)
+                      : [];
+                  if (myNewQuests.length === 0) return null;
+                  return (
+                    <div className="mt-3 rounded-2xl bg-emerald-50/90 border border-emerald-300 p-3 text-left">
+                      <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 mb-2 flex items-center gap-1.5">
+                        <Target className="w-3.5 h-3.5 text-emerald-600" />
+                        {myNewQuests.length > 1
+                          ? `${myNewQuests.length} nouvelles quêtes débloquées !`
+                          : 'Nouvelle quête débloquée !'}
+                      </div>
+                      <div className="space-y-1.5">
+                        {myNewQuests.map((q) => (
+                          <div
+                            key={q.questId}
+                            className="rounded-xl bg-white/90 border border-emerald-200 px-2.5 py-1.5"
+                          >
+                            <div className="text-xs font-extrabold text-stone-900">{q.title}</div>
+                            <div className="text-[11px] text-stone-500">{q.description}</div>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   );

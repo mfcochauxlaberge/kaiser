@@ -28,6 +28,7 @@ import {
   Zap,
   GraduationCap,
   SlidersHorizontal,
+  Target,
 } from 'lucide-react';
 import type {
   GameListItem,
@@ -35,6 +36,7 @@ import type {
   LeaderboardEntry,
   MatchmakerServerMessage,
   PartyMemberInfo,
+  QuestLeaderboardEntry,
   UserProfile,
 } from '../../shared/types';
 import { getRankForElo } from '../../shared/ranks';
@@ -44,6 +46,7 @@ import {
   apiGetGames,
   apiGetGlobalStats,
   apiGetLeaderboard,
+  apiGetQuestLeaderboard,
   apiJoinGameWithParty,
   apiLogout,
   apiQuickPlay,
@@ -63,6 +66,7 @@ interface HomePageProps {
   onLogout: () => void;
   onOpenGame: (code: string) => void;
   onOpenProfile: (type: 'user' | 'ai', id: string) => void;
+  onOpenQuests: (type?: 'user' | 'ai', id?: string) => void;
   onOpenPreferences: () => void;
   onOpenRules: () => void;
 }
@@ -77,6 +81,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onLogout,
   onOpenGame,
   onOpenProfile,
+  onOpenQuests,
   onOpenPreferences,
   onOpenRules,
 }) => {
@@ -108,11 +113,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [wsReconnectNonce, setWsReconnectNonce] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
 
-  const [tab, setTab] = useState<'leaderboard' | 'active' | 'history'>('leaderboard');
+  const [tab, setTab] = useState<'leaderboard' | 'quests' | 'active' | 'history'>('leaderboard');
   const [leaderboardFilter, setLeaderboardFilter] = useState<'all' | 'user' | 'ai'>('user');
+  const [questLbFilter, setQuestLbFilter] = useState<'all' | 'user' | 'ai'>('all');
   const [activeGames, setActiveGames] = useState<GameListItem[]>([]);
   const [finishedGames, setFinishedGames] = useState<GameListItem[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [questLeaderboard, setQuestLeaderboard] = useState<QuestLeaderboardEntry[]>([]);
   const [globalStats, setGlobalStats] = useState<GlobalStats | null>(null);
   const [loadingLists, setLoadingLists] = useState(true);
   const [installPrompt, setInstallPrompt] = useState<{
@@ -144,15 +151,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   const loadData = async () => {
     setLoadingLists(true);
     try {
-      const [aRes, fRes, lRes, sRes] = await Promise.all([
+      const [aRes, fRes, lRes, qRes, sRes] = await Promise.all([
         apiGetGames('active'),
         apiGetGames('finished'),
         apiGetLeaderboard(),
+        apiGetQuestLeaderboard(),
         apiGetGlobalStats(),
       ]);
       setActiveGames(aRes.games);
       setFinishedGames(fRes.games);
       setLeaderboard(lRes.entries);
+      setQuestLeaderboard(qRes.entries);
       setGlobalStats(sRes.stats);
     } catch {
       // ignore transient error
@@ -411,6 +420,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <span>Installer</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => onOpenQuests()}
+              title="Mes quêtes"
+              className="flex items-center gap-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 border border-stone-200 px-3 py-2 text-xs sm:text-sm font-semibold text-stone-700 transition cursor-pointer"
+            >
+              <Target className="w-4 h-4 text-teal-600" />
+              <span className="hidden sm:inline">Quêtes</span>
+            </button>
             <button
               type="button"
               onClick={onOpenPreferences}
@@ -849,6 +867,18 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => setTab('quests')}
+                className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
+                  tab === 'quests'
+                    ? 'bg-teal-600 text-white shadow-xs'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
+                }`}
+              >
+                <Target className="w-4 h-4" />
+                Quêtes
+              </button>
+              <button
+                type="button"
                 onClick={() => setTab('active')}
                 className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
                   tab === 'active'
@@ -1184,6 +1214,101 @@ export const HomePage: React.FC<HomePageProps> = ({
                           );
                         })
                     )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {tab === 'quests' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 rounded-xl bg-stone-100 p-1 text-xs font-bold">
+                  {(['all', 'user', 'ai'] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setQuestLbFilter(f)}
+                      className={`px-3 py-1.5 rounded-lg transition cursor-pointer ${
+                        questLbFilter === f
+                          ? 'bg-white text-teal-800 shadow-xs'
+                          : 'text-stone-500 hover:text-stone-800'
+                      }`}
+                    >
+                      {f === 'all' ? 'Tous' : f === 'user' ? 'Humains' : 'IA'}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenQuests()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 text-xs font-bold text-teal-800 transition cursor-pointer"
+                >
+                  <Target className="w-3.5 h-3.5" />
+                  Voir mes quêtes
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-stone-500 text-xs uppercase tracking-wider">
+                      <th className="py-3 px-3 text-left">#</th>
+                      <th className="py-3 px-3 text-left">Joueur</th>
+                      <th className="py-3 px-3 text-left">Progression</th>
+                      <th className="py-3 px-3 text-right">Quêtes</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {questLeaderboard
+                      .filter((e) => questLbFilter === 'all' || e.type === questLbFilter)
+                      .map((e, i) => {
+                        const isMe = e.type === 'user' && e.id === user.id;
+                        return (
+                          <tr
+                            key={`${e.type}-${e.id}`}
+                            onClick={() => onOpenQuests(e.type, e.id)}
+                            className={`cursor-pointer transition ${
+                              isMe ? 'bg-teal-50/70 hover:bg-teal-100/70' : 'hover:bg-stone-50'
+                            }`}
+                          >
+                            <td className="py-3 px-3 font-mono font-bold text-stone-500">{i + 1}</td>
+                            <td className="py-3 px-3">
+                              <div className="font-bold text-stone-900 hover:text-teal-700 flex items-center gap-1.5">
+                                <RankIcon rank={getRankForElo(e.elo)} className="w-5 h-5 shrink-0" />
+                                <span>{e.name}</span>
+                                {e.type === 'ai' && (
+                                  <Bot className="w-4 h-4 text-indigo-600 shrink-0" aria-label="IA" />
+                                )}
+                                {isMe && (
+                                  <span className="text-[10px] uppercase bg-teal-600 text-white px-1.5 py-0.5 rounded">
+                                    Vous
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 w-40 sm:w-56">
+                              <div className="flex items-center gap-2">
+                                <div className="flex-1 h-2 rounded-full bg-stone-100 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-teal-500"
+                                    style={{ width: `${e.completionPct}%` }}
+                                  />
+                                </div>
+                                <span className="font-mono text-xs font-bold text-stone-600 w-9 text-right">
+                                  {e.completionPct}%
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono font-extrabold text-teal-800">
+                              {e.completedCount}
+                              <span className="text-stone-400 font-semibold text-xs">
+                                /{e.totalCount}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
