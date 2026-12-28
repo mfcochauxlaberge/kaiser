@@ -307,7 +307,7 @@ export const QUESTS: readonly QuestDefinition[] = [
     id: 'beat_red_arsenal',
     category: 'feats',
     title: "Briseur d'arsenal",
-    description: 'Gagner une manche contre une équipe détenant le 5, 6, 7 Rouge et le bonhomme rouge (+5).',
+    description: 'Gagner une manche contre une équipe détenant les 5, 6, 7 rouges et le bonhomme rouge (+5).',
     target: null,
   },
   {
