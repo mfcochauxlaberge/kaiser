@@ -28,7 +28,7 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
   className = 'w-4 h-4',
   colorOverride,
 }) => {
-  if (appearance === 'elements' || appearance === 'pokemon') {
+  if (appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits') {
     const folder = appearance;
     return (
       <img

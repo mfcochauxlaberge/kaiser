@@ -182,7 +182,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         ? `/pokemon/char_${card.suit.toLowerCase()}.png`
         : appearance === 'elements'
           ? `/elements/zero_${card.suit.toLowerCase()}.jpg`
-          : `/portraits/${card.suit.toLowerCase()}.png`;
+          : appearance === 'fruits'
+            ? `/fruits/zero_${card.suit.toLowerCase()}.png`
+            : `/portraits/${card.suit.toLowerCase()}.png`;
   const numberFontFamily = isPokemon
     ? "'Pokemon Solid', 'Plus Jakarta Sans', sans-serif"
     : "Georgia, 'Times New Roman', serif";
@@ -292,11 +294,11 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
   const fluidCenterEmblemStyle: React.CSSProperties | undefined = isFluidSize
     ? {
         width:
-          appearance === 'elements' || appearance === 'pokemon'
+          appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits'
             ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
             : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
         height:
-          appearance === 'elements' || appearance === 'pokemon'
+          appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits'
             ? `clamp(32px, calc(${fluidWidthVar} * 0.56), 74px)`
             : `clamp(28px, calc(${fluidWidthVar} * 0.48), 64px)`,
       }
@@ -501,7 +503,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
           className={
             isFluidSize
               ? 'w-full h-full'
-              : appearance === 'elements' || appearance === 'pokemon'
+              : appearance === 'elements' || appearance === 'pokemon' || appearance === 'fruits'
                 ? size === 'sm'
                   ? 'w-8 h-8 sm:w-9 sm:h-9'
                   : 'w-9 h-9 sm:w-10 sm:h-10'

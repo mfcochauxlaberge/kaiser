@@ -60,6 +60,11 @@ const APPEARANCE_OPTIONS: Array<{
     title: 'Pokémon',
     subtitle: "Dracaufeu (+5), Florizarre, Ossatueur (-3) et Tortank, logos d'énergie classiques.",
   },
+  {
+    id: 'fruits',
+    title: 'Fruits',
+    subtitle: 'Illustrations dessinées à la main : Pomme (+5), Kiwi, Noix de coco (-3) et Bleuet.',
+  },
 ];
 
 export const PreferencesPage: React.FC<PreferencesPageProps> = ({

@@ -21,7 +21,8 @@ export type CardAppearance =
   | 'traditional'
   | 'hockey'
   | 'elements'
-  | 'pokemon';
+  | 'pokemon'
+  | 'fruits';
 
 export function normalizeCardAppearance(value: unknown): CardAppearance {
   if (value === 'high-contrast') return 'high-contrast';
@@ -29,6 +30,7 @@ export function normalizeCardAppearance(value: unknown): CardAppearance {
   if (value === 'hockey') return 'hockey';
   if (value === 'elements') return 'elements';
   if (value === 'pokemon') return 'pokemon';
+  if (value === 'fruits') return 'fruits';
   return 'classic';
 }
 
@@ -492,7 +494,20 @@ export const TRADITIONAL_SUIT_NAMES_FR: Record<Suit, string> = {
   EN: 'Carreau',
 };
 
+export const FRUITS_SUIT_NAMES_FR: Record<Suit, string> = {
+  FR: 'Pomme',
+  RU: 'Kiwi',
+  DE: 'Noix de coco',
+  EN: 'Bleuet',
+};
+
 export function formatCardLabelFr(card: Card, appearance: CardAppearance = 'classic'): string {
+  if (appearance === 'fruits') {
+    if (card.rank === '0') {
+      return `${FRUITS_SUIT_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
+    }
+    return `${card.rank} ${FRUITS_SUIT_NAMES_FR[card.suit]}`;
+  }
   if (appearance === 'traditional') {
     if (card.rank === '0') {
       return `As de ${TRADITIONAL_SUIT_NAMES_FR[card.suit]} (${SUIT_NAMES_FR[card.suit]})`;
