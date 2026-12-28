@@ -1138,9 +1138,7 @@ export const GameTable: React.FC<GameTableProps> = ({
       {state.isSpectator && (
         <div className="bg-amber-100 border-b border-amber-200 px-4 py-1.5 text-center text-xs sm:text-sm text-amber-950 flex items-center justify-center gap-2">
           <Eye className="w-4 h-4 text-amber-700" />
-          <span>
-            <strong>Mode spectateur</strong> — La partie est déjà commencée, vous regardez en direct.
-          </span>
+          <strong>Mode spectateur</strong>
         </div>
       )}
 
