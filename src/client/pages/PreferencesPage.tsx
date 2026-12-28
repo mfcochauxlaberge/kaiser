@@ -1,16 +1,29 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  Eye,
   KeyRound,
   Loader2,
   Palette,
   SlidersHorizontal,
   User,
+  X,
 } from 'lucide-react';
-import type { Card, CardAppearance, UserProfile } from '../../shared/types';
+import {
+  type Card,
+  type CardAppearance,
+  type Rank,
+  type Suit,
+  SUIT_NAMES_FR,
+  type UserProfile,
+} from '../../shared/types';
 import { apiUpdatePassword, apiUpdatePreferences, apiUpdateUsername } from '../api';
 import { PlayingCard } from '../components/PlayingCard';
+import { SuitEmblem } from '../components/SuitEmblem';
+
+const ALL_SUITS: Suit[] = ['FR', 'RU', 'DE', 'EN'];
+const ALL_RANKS: Rank[] = ['0', '7', '6', '5', '4', '3', '2', '1'];
 
 interface PreferencesPageProps {
   user: UserProfile;
@@ -65,6 +78,31 @@ const APPEARANCE_OPTIONS: Array<{
     title: 'Fruits',
     subtitle: 'Illustrations dessinées à la main : Pomme (+5), Kiwi, Noix de coco (-3) et Bleuet.',
   },
+  {
+    id: 'wildlife',
+    title: 'Faune du Québec',
+    subtitle: 'Illustrations naturalistes : Cardinal (+5), Grenouille, Ours (-3) et Geai bleu.',
+  },
+  {
+    id: 'gems',
+    title: 'Pierres précieuses',
+    subtitle: 'Gemmes facettées à la main : Rubis (+5), Émeraude, Ambre (-3) et Saphir.',
+  },
+  {
+    id: 'cosmos',
+    title: 'Cosmos',
+    subtitle: 'Astronomie rétro illustrée : Mars (+5), Comète, Astéroïde (-3) et Neptune.',
+  },
+  {
+    id: 'seasons',
+    title: 'Saisons',
+    subtitle: "Estampes botaniques : Feuille d'érable (+5), Fougère, Pomme de pin (-3) et Flocon.",
+  },
+  {
+    id: 'medieval',
+    title: 'Médiéval',
+    subtitle: 'Enluminures fantasy : Dragon (+5), Potion, Coffre piégé (-3) et Cristal magique.',
+  },
 ];
 
 export const PreferencesPage: React.FC<PreferencesPageProps> = ({
@@ -78,6 +116,30 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
   const [savingPreselect, setSavingPreselect] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
+  const [previewAppearance, setPreviewAppearance] = useState<CardAppearance | null>(null);
+  const [previewTrump, setPreviewTrump] = useState(false);
+
+  useEffect(() => {
+    if (!previewAppearance) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewAppearance(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [previewAppearance]);
+
+  const previewOption = previewAppearance
+    ? APPEARANCE_OPTIONS.find((opt) => opt.id === previewAppearance) ?? null
+    : null;
 
   // Username change state
   const [usernameInput, setUsernameInput] = useState(user.username);
@@ -361,59 +423,72 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
               {APPEARANCE_OPTIONS.map((opt) => {
                 const isActive = selected === opt.id;
                 return (
-                  <button
+                  <div
                     key={opt.id}
-                    type="button"
-                    disabled={savingAppearance}
-                    onClick={() => handleSelectAppearance(opt.id)}
-                    className={`rounded-3xl border-2 p-5 text-left transition flex flex-col justify-between gap-4 cursor-pointer ${
+                    className={`rounded-2xl border-2 p-2.5 sm:p-3 transition flex flex-col justify-between gap-2 ${
                       isActive
-                        ? 'bg-teal-50/70 border-teal-500 shadow-md shadow-teal-600/10'
+                        ? 'bg-teal-50/75 border-teal-500 shadow-sm shadow-teal-600/10'
                         : 'bg-stone-50/70 hover:bg-white border-stone-200 hover:border-stone-300'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="font-display text-xl font-bold text-stone-900">
+                    <button
+                      type="button"
+                      disabled={savingAppearance}
+                      onClick={() => handleSelectAppearance(opt.id)}
+                      className="text-left flex flex-col gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <span className="font-display text-sm sm:text-[15px] font-bold text-stone-900 truncate">
                           {opt.title}
-                        </div>
-                        <p className="text-xs text-stone-500 mt-1">{opt.subtitle}</p>
-                      </div>
-                      <span
-                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 border transition ${
-                          isActive
-                            ? 'bg-teal-600 border-teal-600 text-white'
-                            : 'bg-white border-stone-300 text-transparent'
-                        }`}
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </span>
-                    </div>
-
-                    {/* Live card preview fan */}
-                    <div className="rounded-2xl friendly-table border-2 border-[#c9a982] py-4 px-2 flex items-center justify-center">
-                      {PREVIEW_CARDS.map((c, idx) => (
-                        <div
-                          key={c.id}
-                          style={{
-                            marginLeft: idx === 0 ? 0 : -10,
-                            transform: `rotate(${(idx - 1.5) * 5}deg) translateY(${Math.abs(idx - 1.5) * 3}px)`,
-                            zIndex: idx + 1,
-                          }}
+                        </span>
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border transition ${
+                            isActive
+                              ? 'bg-teal-600 border-teal-600 text-white'
+                              : 'bg-white border-stone-300 text-transparent'
+                          }`}
                         >
-                          <PlayingCard
-                            card={c}
-                            size="sm"
-                            appearance={opt.id}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </button>
+                          <Check className="w-3 h-3" />
+                        </span>
+                      </div>
+
+                      {/* Compact live mini card fan */}
+                      <div className="rounded-xl friendly-table border border-[#c9a982] py-2 px-1 flex items-center justify-center overflow-hidden">
+                        {PREVIEW_CARDS.map((c, idx) => (
+                          <div
+                            key={c.id}
+                            style={{
+                              marginLeft: idx === 0 ? 0 : -8,
+                              transform: `rotate(${(idx - 1.5) * 5}deg) translateY(${Math.abs(idx - 1.5) * 2}px)`,
+                              zIndex: idx + 1,
+                            }}
+                          >
+                            <PlayingCard
+                              card={c}
+                              size="xs"
+                              appearance={opt.id}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewTrump(false);
+                        setPreviewAppearance(opt.id);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 transition cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-teal-600" />
+                      Voir
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -512,6 +587,117 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
           </section>
         </div>
       </div>
+
+      {/* Full-Deck Appearance Preview Modal */}
+      {previewOption && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overscroll-contain touch-none"
+          onClick={() => setPreviewAppearance(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="appearance-preview-title"
+        >
+          <div
+            className="w-full max-w-3xl max-h-[90dvh] rounded-3xl bg-white border border-stone-200 shadow-2xl flex flex-col overflow-hidden touch-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-4 border-b border-stone-100">
+              <div className="min-w-0">
+                <h3
+                  id="appearance-preview-title"
+                  className="font-display text-xl sm:text-2xl font-bold text-stone-900"
+                >
+                  {previewOption.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+                  {previewOption.subtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewAppearance(null)}
+                aria-label="Fermer l'aperçu"
+                className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center shrink-0 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body: All 32 cards (4 suits x 8 ranks) */}
+            <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-500">
+                  Les 32 cartes du jeu (0 et 7 à 1)
+                </span>
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-stone-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={previewTrump}
+                    onChange={(e) => setPreviewTrump(e.target.checked)}
+                    className="rounded border-stone-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+                  />
+                  Aperçu atout
+                </label>
+              </div>
+
+              <div className="rounded-2xl friendly-table border-2 border-[#c9a982] p-3 sm:p-4 space-y-4">
+                {ALL_SUITS.map((suit) => (
+                  <div key={suit} className="space-y-2">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-stone-200/80 px-2.5 py-0.5 text-xs font-bold text-stone-800 shadow-2xs">
+                      <SuitEmblem suit={suit} appearance={previewOption.id} className="w-4 h-4" />
+                      <span>{SUIT_NAMES_FR[suit]}</span>
+                    </div>
+                    <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 justify-items-center">
+                      {ALL_RANKS.map((rank) => {
+                        const card: Card = { suit, rank, id: `${rank}${suit}` };
+                        return (
+                          <PlayingCard
+                            key={card.id}
+                            card={card}
+                            size="md"
+                            isTrump={previewTrump}
+                            appearance={previewOption.id}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3.5 border-t border-stone-100 bg-stone-50/70">
+              <button
+                type="button"
+                onClick={() => setPreviewAppearance(null)}
+                className="rounded-xl bg-white hover:bg-stone-100 border border-stone-200 px-4 py-2 text-sm font-bold text-stone-700 transition cursor-pointer"
+              >
+                Fermer
+              </button>
+              {selected === previewOption.id ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 border border-emerald-200 px-4 py-2 text-sm font-bold text-emerald-800">
+                  <Check className="w-4 h-4" />
+                  Apparence active
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={savingAppearance}
+                  onClick={async () => {
+                    await handleSelectAppearance(previewOption.id);
+                    setPreviewAppearance(null);
+                  }}
+                  className="rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white px-4 py-2 text-sm font-bold shadow-xs transition cursor-pointer"
+                >
+                  Choisir cette apparence
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
