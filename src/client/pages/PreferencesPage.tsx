@@ -121,11 +121,20 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
 
   useEffect(() => {
     if (!previewAppearance) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setPreviewAppearance(null);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
   }, [previewAppearance]);
 
   const previewOption = previewAppearance
@@ -582,14 +591,14 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
       {/* Full-Deck Appearance Preview Modal */}
       {previewOption && (
         <div
-          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overscroll-contain touch-none"
           onClick={() => setPreviewAppearance(null)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="appearance-preview-title"
         >
           <div
-            className="w-full max-w-3xl max-h-[90dvh] rounded-3xl bg-white border border-stone-200 shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-3xl max-h-[90dvh] rounded-3xl bg-white border border-stone-200 shadow-2xl flex flex-col overflow-hidden touch-auto"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -616,7 +625,7 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
             </div>
 
             {/* Modal Body: All 32 cards (4 suits x 8 ranks) */}
-            <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-3">
+            <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-stone-500">
                   Les 32 cartes du jeu (0 et 7 à 1)
