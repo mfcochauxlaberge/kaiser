@@ -1651,7 +1651,17 @@ export const GameTable: React.FC<GameTableProps> = ({
                   Fin de la manche #{latestRound.roundNumber}
                 </div>
                 <h3 className="font-display text-2xl font-bold text-stone-900">
-                  {latestRound.bidSucceeded ? 'Contrat réussi !' : 'Contrat chuté !'}
+                  {isSeatedPlayer
+                    ? latestRound.bidderTeam === primaryTeam
+                      ? latestRound.bidSucceeded
+                        ? 'Mise réussie!'
+                        : 'Mise ratée...'
+                      : latestRound.bidSucceeded
+                        ? 'Ils ont réussi...'
+                        : 'Ils ont raté!'
+                    : latestRound.bidSucceeded
+                      ? 'Mise réussie!'
+                      : 'Mise ratée...'}
                 </h3>
                 <div className="mt-3.5 grid grid-cols-2 gap-3">
                   {(() => {

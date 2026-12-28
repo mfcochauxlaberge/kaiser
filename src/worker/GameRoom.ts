@@ -1538,9 +1538,10 @@ export class GameRoom extends DurableObject<Env> {
     room.turnSeat = null;
     // Bots are automatically ready; humans click "Manche suivante" or wait up to 30s (no forfeit)
     room.readyForNextRoundSeats = room.seats.filter((s) => s.isBot).map((s) => s.seat);
+    const bidderName = bidderInfo.username ?? `Siège ${highest.seat + 1}`;
     room.lastActionText = summary.bidSucceeded
-      ? `Contrat réussi ! Pointage : Éq. A ${newScores[0]} — Éq. B ${newScores[1]}`
-      : `Contrat chuté ! Pointage : Éq. A ${newScores[0]} — Éq. B ${newScores[1]}`;
+      ? `${bidderName} réussit sa mise (${highest.amount}) !`
+      : `${bidderName} rate sa mise (${highest.amount}) !`;
 
     const hasHumans = room.seats.some((s) => !s.isBot && s.occupied);
     const waitMs = hasHumans ? ROUND_END_TIMEOUT_MS : 3400;
