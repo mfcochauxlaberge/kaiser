@@ -714,6 +714,7 @@ export const GameTable: React.FC<GameTableProps> = ({
           if (preselectedCardId) {
             setPreselectedCardId(null);
           } else if (source === 'keyboard') {
+            setInputMode('pointer');
             setFocusedCardId(null);
           }
           return;
@@ -2477,9 +2478,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <button
                   type="button"
                   onClick={onLeavePage}
-                  className="mt-4 w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer"
+                  className={`mt-4 w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer inline-flex items-center justify-center gap-2 ${
+                    inputMode !== 'pointer' ? 'ring-[3px] ring-amber-400 ring-offset-2' : ''
+                  }`}
                 >
                   Retour à l&apos;accueil
+                  {inputMode !== 'pointer' && (
+                    <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] font-extrabold">
+                      {inputMode === 'gamepad' ? 'A' : 'Espace'}
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
