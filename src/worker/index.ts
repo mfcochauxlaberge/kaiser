@@ -30,6 +30,7 @@ import {
   randomId,
   verifyPassword,
 } from './auth';
+import { selectBalancedBotsForSolo, selectBalancedOpponentsForDuo } from './elo';
 import type { Env } from './env';
 import { TOTAL_QUESTS_COUNT } from '../shared/quests';
 import { AI_MODELS, syncAIModelsToD1 } from './models';
@@ -929,25 +930,11 @@ export default {
           eloById.set(String(r.id), Number(r.elo ?? 1200));
         }
 
-        const targetElo = partner ? (user.elo + partner.elo) / 2 : user.elo;
-        const shuffleArr = <T,>(items: T[]): T[] => {
-          const arr = [...items];
-          for (let i = arr.length - 1; i > 0; i--) {
-            const r = new Uint32Array(1);
-            crypto.getRandomValues(r);
-            const j = r[0] % (i + 1);
-            [arr[i], arr[j]] = [arr[j], arr[i]];
-          }
-          return arr;
-        };
-
-        const allAis = shuffleArr(
-          AI_MODELS.filter((m) => registeredIds.has(m.id)).map((m) => ({
-            id: m.id,
-            name: m.name,
-            elo: eloById.get(m.id) ?? 1200,
-          }))
-        );
+        const allAis = AI_MODELS.filter((m) => registeredIds.has(m.id)).map((m) => ({
+          id: m.id,
+          name: m.name,
+          elo: eloById.get(m.id) ?? 1200,
+        }));
 
         type SeatSpec = {
           userId: string | null;
@@ -982,21 +969,16 @@ export default {
             modelId: null,
             elo: partner.elo,
           };
-          const opponents = [...allAis]
-            .sort((a, b) => Math.abs(a.elo - targetElo) - Math.abs(b.elo - targetElo))
-            .slice(0, 2)
-            .map(toAiSpec);
-          orderedSeats = [humanSpec, opponents[0], partnerSpec, opponents[1]];
+          const [opp1, opp2] = selectBalancedOpponentsForDuo(user.elo, partner.elo, allAis);
+          orderedSeats = [humanSpec, toAiSpec(opp1), partnerSpec, toAiSpec(opp2)];
         } else {
-          // Always pair the solo human player with the highest-Elo AI
-          const bestAi = [...allAis].sort((a, b) => b.elo - a.elo)[0];
-          const teamTargetElo = (user.elo + bestAi.elo) / 2;
-          const opponents = allAis
-            .filter((m) => m.id !== bestAi.id)
-            .sort((a, b) => Math.abs(a.elo - teamTargetElo) - Math.abs(b.elo - teamTargetElo))
-            .slice(0, 2)
-            .map(toAiSpec);
-          orderedSeats = [humanSpec, opponents[0], toAiSpec(bestAi), opponents[1]];
+          const { partner: aiPartner, opponents } = selectBalancedBotsForSolo(user.elo, allAis);
+          orderedSeats = [
+            humanSpec,
+            toAiSpec(opponents[0]),
+            toAiSpec(aiPartner),
+            toAiSpec(opponents[1]),
+          ];
         }
 
         const gameId = randomId(16);
