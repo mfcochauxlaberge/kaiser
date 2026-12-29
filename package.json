@@ -11,7 +11,8 @@
     "deploy": "vite build && wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply kaiser-joffre-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply kaiser-joffre-db --remote",
-    "typecheck": "tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.client.json"
+    "typecheck": "tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.client.json",
+    "benchmark": "node scripts/run-benchmark.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.474.0",

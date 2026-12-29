@@ -9,6 +9,7 @@ import { gem4NeonMed1225 } from './gem-4-neon-med-1225';
 import { harryBot } from './harry';
 import { hippyBot } from './hippy';
 import { ludoBot } from './ludo';
+import { markobot1 } from './markobot-1';
 import { pourriBot } from './pourri';
 import { rexBot } from './rex';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
@@ -28,6 +29,7 @@ export const AI_MODELS: AIModel[] = [
   hippyBot,
   ludoBot,
   pourriBot,
+  markobot1,
 ];
 
 const MODEL_MAP = new Map<string, AIModel>(AI_MODELS.map((m) => [m.id, m]));
