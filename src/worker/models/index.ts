@@ -1,32 +1,22 @@
 import type { Env } from '../env';
 import { isBidLegal } from '../kaiser';
-import { arnoldBot } from './arnold';
 import { claudeOpus55Med2512 } from './claude-opus-55-med-2512';
 import { claudeSonnet55Med } from './claude-sonnet-55-med-2512';
-import { colinBot } from './colin';
 import { gem4HydroHigh2512 } from './gem-4-hydro-high-2512';
-import { gem4NeonMed1225 } from './gem-4-neon-med-1225';
 import { harryBot } from './harry';
-import { hippyBot } from './hippy';
 import { ludoBot } from './ludo';
 import { newtonBot } from './newton';
-import { rexBot } from './rex';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
 
 export type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
 
 // Static registry of all AI models in src/worker/models/
 export const AI_MODELS: AIModel[] = [
-  gem4NeonMed1225,
-  gem4HydroHigh2512,
-  claudeSonnet55Med,
-  claudeOpus55Med2512,
   newtonBot,
+  claudeOpus55Med2512,
+  claudeSonnet55Med,
   harryBot,
-  colinBot,
-  rexBot,
-  arnoldBot,
-  hippyBot,
+  gem4HydroHigh2512,
   ludoBot,
 ];
 
