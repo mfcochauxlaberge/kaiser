@@ -66,6 +66,7 @@ interface HomePageProps {
   onLogout: () => void;
   onOpenGame: (code: string) => void;
   onOpenReplay: (code: string) => void;
+  onOpenHistory: (type?: 'user' | 'ai', id?: string) => void;
   onOpenProfile: (type: 'user' | 'ai', id: string) => void;
   onOpenQuests: (type?: 'user' | 'ai', id?: string) => void;
   onOpenPreferences: () => void;
@@ -82,6 +83,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onLogout,
   onOpenGame,
   onOpenReplay,
+  onOpenHistory,
   onOpenProfile,
   onOpenQuests,
   onOpenPreferences,
@@ -403,12 +405,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="w-10 h-10 rounded-2xl bg-[#fdf8ec] border border-[#c7b89c] flex items-center justify-center shadow-xs">
               <SuitEmblem suit="FR" className="w-6 h-6" />
             </div>
-            <div>
-              <h1 className="font-display text-xl font-bold text-stone-900 leading-none">
-                <span className="text-teal-700">Kaiser</span>
-              </h1>
-              <p className="text-[11px] text-stone-500">Soirée de cartes · Objectif 40 pts</p>
-            </div>
+            <h1 className="font-display text-xl font-bold text-stone-900 leading-none">
+              <span className="text-teal-700">Kaiser</span>
+            </h1>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
@@ -422,6 +421,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <span>Installer</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => onOpenHistory()}
+              title="Historique complet des matchs"
+              className="flex items-center gap-1.5 rounded-xl bg-stone-100 hover:bg-stone-200/80 border border-stone-200 px-3 py-2 text-xs sm:text-sm font-semibold text-stone-700 transition cursor-pointer"
+            >
+              <History className="w-4 h-4 text-teal-600" />
+              <span className="hidden sm:inline">Historique</span>
+            </button>
             <button
               type="button"
               onClick={() => onOpenQuests()}
@@ -1025,7 +1033,20 @@ export const HomePage: React.FC<HomePageProps> = ({
           )}
 
           {tab === 'history' && (
-            <div>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-stone-500">
+                  Aperçu des dernières parties terminées.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onOpenHistory()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 text-xs font-bold text-teal-800 transition cursor-pointer"
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Voir tout l&apos;historique →
+                </button>
+              </div>
               {finishedGames.length === 0 ? (
                 <div className="text-center py-12 text-stone-400">
                   Aucune partie terminée dans l&apos;historique pour l&apos;instant.

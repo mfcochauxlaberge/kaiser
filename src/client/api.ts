@@ -6,6 +6,8 @@ import type {
   GameReplayData,
   GlobalStats,
   LeaderboardEntry,
+  MatchHistoryQuery,
+  MatchHistoryResponse,
   QuestLeaderboardEntry,
   QuestsPageData,
   UserProfile,
@@ -201,6 +203,48 @@ export async function apiGetGames(
 
 export async function apiGetGameReplay(code: string): Promise<{ replay: GameReplayData }> {
   return apiFetch(`/api/games/${encodeURIComponent(code.trim().toUpperCase())}/replay`);
+}
+
+export async function apiGetMatchHistory(query: MatchHistoryQuery): Promise<MatchHistoryResponse> {
+  const params = new URLSearchParams();
+  if (query.page) params.set('page', String(query.page));
+  if (query.pageSize) params.set('pageSize', String(query.pageSize));
+  if (query.q) params.set('q', query.q);
+  if (query.playerType && query.playerId) {
+    params.set('playerType', query.playerType);
+    params.set('playerId', query.playerId);
+  }
+  if (query.result && query.result !== 'all') params.set('result', query.result);
+  if (query.composition && query.composition !== 'all') params.set('composition', query.composition);
+  if (query.period && query.period !== 'all') params.set('period', query.period);
+  if (query.forfeit && query.forfeit !== 'all') params.set('forfeit', query.forfeit);
+  if (query.minMargin !== undefined) params.set('minMargin', String(query.minMargin));
+  if (query.maxMargin !== undefined) params.set('maxMargin', String(query.maxMargin));
+  if (query.sort) params.set('sort', query.sort);
+  const qs = params.toString();
+  return apiFetch(`/api/history${qs ? `?${qs}` : ''}`);
+}
+
+export async function apiGetGameRounds(code: string): Promise<{
+  rounds: Array<{
+    round_number: number;
+    dealer_seat: number;
+    bidder_seat: number;
+    bid_amount: number;
+    bid_no_trump: number;
+    trump_suit: string | null;
+    team0_tricks: number;
+    team1_tricks: number;
+    team0_round_pts: number;
+    team1_round_pts: number;
+    team0_total: number;
+    team1_total: number;
+    five_hearts_team: number;
+    three_spades_team: number;
+    bid_succeeded: number;
+  }>;
+}> {
+  return apiFetch(`/api/games/${encodeURIComponent(code.trim().toUpperCase())}/rounds`);
 }
 
 export async function apiFindGameByCode(

@@ -451,6 +451,93 @@ export interface GameReplayData {
   reconstructed?: boolean;
 }
 
+export type MatchHistorySort =
+  | 'date_desc'
+  | 'date_asc'
+  | 'margin_desc'
+  | 'margin_asc'
+  | 'rounds_asc'
+  | 'rounds_desc'
+  | 'score_desc';
+
+export type MatchHistoryComposition = 'all' | 'with_humans' | 'humans_only' | 'ai_only';
+export type MatchHistoryPeriod = 'all' | '24h' | '7d' | '30d' | '365d';
+export type MatchHistoryForfeitFilter = 'all' | 'exclude' | 'only';
+export type MatchHistoryResultFilter = 'all' | 'win' | 'loss';
+
+export interface MatchHistoryPlayer {
+  seat: SeatIndex;
+  team: TeamIndex;
+  username: string;
+  isBot: boolean;
+  entityType: 'user' | 'ai' | null;
+  entityId: string | null;
+  eloBefore: number | null;
+  eloAfter: number | null;
+  delta: number | null;
+}
+
+export interface MatchHistoryItem {
+  id: string;
+  code: string;
+  mode: GameMode;
+  appearance: CardAppearance;
+  winningTeam: TeamIndex | null;
+  forfeitTeam: TeamIndex | null;
+  team0Score: number;
+  team1Score: number;
+  margin: number;
+  roundsPlayed: number;
+  createdAt: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  durationMs: number | null;
+  players: MatchHistoryPlayer[];
+}
+
+export interface MatchHistorySummary {
+  totalMatches: number;
+  avgRounds: number | null;
+  avgMargin: number | null;
+  maxMargin: number | null;
+  forfeitCount: number;
+  avgDurationMs: number | null;
+  playerWins: number | null;
+  playerLosses: number | null;
+  playerNetElo: number | null;
+}
+
+export interface MatchHistoryCompetitorOption {
+  id: string;
+  type: 'user' | 'ai';
+  name: string;
+}
+
+export interface MatchHistoryResponse {
+  games: MatchHistoryItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  summary: MatchHistorySummary;
+  competitors: MatchHistoryCompetitorOption[];
+}
+
+export interface MatchHistoryQuery {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  playerType?: 'user' | 'ai';
+  playerId?: string;
+  result?: MatchHistoryResultFilter;
+  composition?: MatchHistoryComposition;
+  period?: MatchHistoryPeriod;
+  forfeit?: MatchHistoryForfeitFilter;
+  minMargin?: number;
+  maxMargin?: number;
+  sort?: MatchHistorySort;
+}
+
 // Client -> Server WebSocket actions
 export type ClientMessage =
   | { type: 'choose_seat'; seat: SeatIndex }

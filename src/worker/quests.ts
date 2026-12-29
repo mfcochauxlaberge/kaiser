@@ -1,5 +1,6 @@
 import { QUEST_BY_ID, QUESTS, TOTAL_QUESTS_COUNT } from '../shared/quests';
 import type {
+  Card,
   QuestLeaderboardEntry,
   QuestProgressItem,
   QuestsPageData,
@@ -16,7 +17,14 @@ export interface FinishedGameQuestSeat {
   team: TeamIndex;
   entityType: 'user' | 'ai';
   entityId: string;
+  eloBefore: number;
   eloAfter: number;
+}
+
+export interface RoundQuestMeta {
+  roundNumber: number;
+  initialHands: [Card[], Card[], Card[], Card[]];
+  claimedBySeat: SeatIndex | null;
 }
 
 export interface FinishedGameQuestContext {
@@ -25,6 +33,7 @@ export interface FinishedGameQuestContext {
   forfeitTeam: TeamIndex | null;
   scores: [number, number];
   roundsHistory: RoundSummary[];
+  roundQuestMeta?: RoundQuestMeta[];
   seats: FinishedGameQuestSeat[];
   now: number;
 }
@@ -73,10 +82,18 @@ const SPEED_MILESTONES: Array<[string, number]> = [
 ];
 
 const MARGIN_MILESTONES: Array<[string, number]> = [
+  ['margin_20', 20],
   ['margin_30', 30],
   ['margin_40', 40],
   ['margin_50', 50],
   ['margin_60', 60],
+];
+
+const CLOSE_OPP_MILESTONES: Array<[string, number]> = [
+  ['close_opp_36', 36],
+  ['close_opp_38', 38],
+  ['close_opp_40', 40],
+  ['close_opp_42', 42],
 ];
 
 const COMEBACK_MILESTONES: Array<[string, number]> = [
@@ -161,6 +178,16 @@ export async function evaluateAndUnlockQuestsForFinishedGame(
 ): Promise<QuestUnlockInfo[]> {
   const isForfeit = ctx.forfeitTeam !== null;
   const roundsPlayed = ctx.roundsHistory.length;
+  const metaByRound = new Map<number, RoundQuestMeta>();
+  for (const m of ctx.roundQuestMeta ?? []) {
+    metaByRound.set(m.roundNumber, m);
+  }
+  const team0Seats = ctx.seats.filter((st) => st.team === 0);
+  const team1Seats = ctx.seats.filter((st) => st.team === 1);
+  const teamAvgEloBefore: [number | null, number | null] = [
+    team0Seats.length === 2 ? (team0Seats[0].eloBefore + team0Seats[1].eloBefore) / 2 : null,
+    team1Seats.length === 2 ? (team1Seats[0].eloBefore + team1Seats[1].eloBefore) / 2 : null,
+  ];
   const unlockedOut: QuestUnlockInfo[] = [];
   const insertStmts: D1PreparedStatement[] = [];
 
@@ -216,11 +243,14 @@ export async function evaluateAndUnlockQuestsForFinishedGame(
       }
     }
 
-    // 4. Audacious bids & 5. Grand Slam (can be earned even if the match was lost)
+    // 4. Audacious bids & 5. Round feats (can be earned even if the match was lost)
     let myBidsTaken = 0;
     let myBidsFailed = 0;
     let maxDeficit = 0;
     let hadNegativeScore = false;
+    let curPoisonStreak = 0;
+    let bestPoisonStreak = 0;
+    const oppTeam = (1 - s.team) as TeamIndex;
 
     for (const r of ctx.roundsHistory) {
       if (r.bidderSeat === s.seat) {
@@ -239,10 +269,62 @@ export async function evaluateAndUnlockQuestsForFinishedGame(
         earned.add('grand_slam');
       }
 
+      const myRoundPts = s.team === 0 ? r.team0RoundPts : r.team1RoundPts;
+      const oppRoundPts = s.team === 0 ? r.team1RoundPts : r.team0RoundPts;
+      const wonRound = myRoundPts > oppRoundPts;
+
+      if (r.bidderTeam === s.team && r.bidSucceeded && wonRound && r.threeSpadesTeam === s.team) {
+        earned.add('win_round_with_penalty');
+      }
+
+      if (r.threeSpadesTeam === oppTeam) {
+        curPoisonStreak += 1;
+        if (curPoisonStreak > bestPoisonStreak) bestPoisonStreak = curPoisonStreak;
+      } else {
+        curPoisonStreak = 0;
+      }
+
+      const meta = metaByRound.get(r.roundNumber);
+      if (meta) {
+        if (meta.claimedBySeat === s.seat) {
+          earned.add('claim_all_round');
+        }
+        if (wonRound) {
+          const myHand = meta.initialHands[s.seat];
+          if (myHand && myHand.length === 8) {
+            if (!myHand.some((c) => c.suit === 'FR')) {
+              earned.add('no_red_round_win');
+            }
+            if (!myHand.some((c) => c.rank === '7' || c.rank === '0')) {
+              earned.add('modest_hand_win');
+            }
+          }
+          const oppSeatA = oppTeam === 0 ? 0 : 1;
+          const oppSeatB = oppTeam === 0 ? 2 : 3;
+          const oppHandA = meta.initialHands[oppSeatA] ?? [];
+          const oppHandB = meta.initialHands[oppSeatB] ?? [];
+          if (oppHandA.length === 8 && oppHandB.length === 8) {
+            const oppIds = new Set([...oppHandA, ...oppHandB].map((c) => c.id));
+            if (
+              oppIds.has('5FR') &&
+              oppIds.has('6FR') &&
+              oppIds.has('7FR') &&
+              oppIds.has('0FR')
+            ) {
+              earned.add('beat_red_arsenal');
+            }
+          }
+        }
+      }
+
       const myCum = s.team === 0 ? r.team0Total : r.team1Total;
       const oppCum = s.team === 0 ? r.team1Total : r.team0Total;
       if (myCum < 0) hadNegativeScore = true;
       if (oppCum - myCum > maxDeficit) maxDeficit = oppCum - myCum;
+    }
+
+    if (bestPoisonStreak >= 3) {
+      earned.add('poison_gift_3');
     }
 
     // Non-forfeit victory feats
@@ -252,6 +334,11 @@ export async function evaluateAndUnlockQuestsForFinishedGame(
         earned.add('perfect_bids');
       }
 
+      // Aimant à +5: captured +5 in every round of a won game
+      if (roundsPlayed > 0 && ctx.roundsHistory.every((r) => r.fiveHeartsTeam === s.team)) {
+        earned.add('bonus_magnet');
+      }
+
       // Speed wins (<= 6, 5, 4 rounds)
       if (roundsPlayed > 0) {
         for (const [qid, maxRounds] of SPEED_MILESTONES) {
@@ -259,9 +346,22 @@ export async function evaluateAndUnlockQuestsForFinishedGame(
         }
       }
 
-      // Point margins (>= 30, 40, 50, 60)
+      // Point margins (>= 20, 30, 40, 50, 60)
       for (const [qid, minMargin] of MARGIN_MILESTONES) {
         if (margin >= minMargin) earned.add(qid);
+      }
+
+      // Close wins (opponent >= 36, 38, 40, 42; margin === 1; Elo underdog >= 100)
+      for (const [qid, minOppScore] of CLOSE_OPP_MILESTONES) {
+        if (oppScore >= minOppScore) earned.add(qid);
+      }
+      if (margin === 1) {
+        earned.add('win_by_1');
+      }
+      const myAvgBefore = teamAvgEloBefore[s.team];
+      const oppAvgBefore = teamAvgEloBefore[oppTeam];
+      if (myAvgBefore !== null && oppAvgBefore !== null && oppAvgBefore - myAvgBefore >= 100) {
+        earned.add('david_vs_goliath');
       }
 
       // Comebacks

@@ -55,7 +55,11 @@ import {
   safeChooseModelCard,
   syncAIModelsToD1,
 } from './models';
-import { evaluateAndUnlockQuestsForFinishedGame, type FinishedGameQuestSeat } from './quests';
+import {
+  evaluateAndUnlockQuestsForFinishedGame,
+  type FinishedGameQuestSeat,
+  type RoundQuestMeta,
+} from './quests';
 
 interface SocketMeta {
   userId: string;
@@ -126,6 +130,7 @@ interface InternalRoomState {
   replayRounds?: ReplayRoundRecord[];
   startedAt?: number | null;
   finishedAt?: number | null;
+  roundQuestMeta?: RoundQuestMeta[];
 }
 
 function createEmptySeats(): [SeatInfo, SeatInfo, SeatInfo, SeatInfo] {
@@ -1196,6 +1201,7 @@ export class GameRoom extends DurableObject<Env> {
     room.roundsHistory = [];
     room.tricksHistory = [];
     room.replayRounds = [];
+    room.roundQuestMeta = [];
     room.winningTeam = null;
     room.roundNumber = 0;
     room.dealerSeat = 3; // Round 1 dealer rotates to seat 0
@@ -1251,6 +1257,18 @@ export class GameRoom extends DurableObject<Env> {
       trumpSuit: null,
       plays: [],
       summary: null,
+    });
+
+    if (!Array.isArray(room.roundQuestMeta)) room.roundQuestMeta = [];
+    room.roundQuestMeta.push({
+      roundNumber: room.roundNumber,
+      initialHands: [
+        [...room.hands[0]],
+        [...room.hands[1]],
+        [...room.hands[2]],
+        [...room.hands[3]],
+      ],
+      claimedBySeat: null,
     });
 
     await this.scheduleTurnAlarm();
@@ -1487,6 +1505,10 @@ export class GameRoom extends DurableObject<Env> {
     crypto.getRandomValues(rand);
 
     room.claimedBySeat = seat;
+    const curQuestMeta = room.roundQuestMeta?.[room.roundQuestMeta.length - 1];
+    if (curQuestMeta && curQuestMeta.roundNumber === room.roundNumber) {
+      curQuestMeta.claimedBySeat = seat;
+    }
     room.claimedPile = allRemaining.map((item, idx) => {
       const base = idx * 3;
       const offsetX = (rand[base] % 15) - 7; // -7..+7 px subtle jitter
@@ -2298,6 +2320,7 @@ export class GameRoom extends DurableObject<Env> {
             team: s.team,
             entityType: 'user',
             entityId: s.userId,
+            eloBefore: change?.eloBefore ?? s.elo ?? DEFAULT_ELO,
             eloAfter: change?.eloAfter ?? s.elo ?? DEFAULT_ELO,
           });
         } else if (s.modelId) {
@@ -2306,6 +2329,7 @@ export class GameRoom extends DurableObject<Env> {
             team: s.team,
             entityType: 'ai',
             entityId: s.modelId,
+            eloBefore: change?.eloBefore ?? s.elo ?? DEFAULT_ELO,
             eloAfter: change?.eloAfter ?? s.elo ?? DEFAULT_ELO,
           });
         }
@@ -2317,6 +2341,7 @@ export class GameRoom extends DurableObject<Env> {
           forfeitTeam,
           scores: room.scores,
           roundsHistory: room.roundsHistory,
+          roundQuestMeta: room.roundQuestMeta ?? [],
           seats: questSeats,
           now,
         });

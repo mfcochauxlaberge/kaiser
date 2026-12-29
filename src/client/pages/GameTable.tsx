@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -8,6 +8,7 @@ import {
   Copy,
   Crown,
   Eye,
+  Gamepad2,
   GraduationCap,
   History,
   Link2,
@@ -41,6 +42,7 @@ import {
 import { PlayingCard } from '../components/PlayingCard';
 import { RankIcon } from '../components/RankBadge';
 import { SuitEmblem } from '../components/SuitEmblem';
+import { type GamepadAction, useGamepad } from '../hooks/useGamepad';
 
 export interface FloatingEmoji {
   id: string;
@@ -90,6 +92,11 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [mobileDrawerTab, setMobileDrawerTab] = useState<'scores' | 'tricks' | null>(null);
   const [collectingTrick, setCollectingTrick] = useState(false);
   const [preselectedCardId, setPreselectedCardId] = useState<string | null>(null);
+  const [inputMode, setInputMode] = useState<'pointer' | 'keyboard' | 'gamepad'>('pointer');
+  const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
+  const [focusedBidOption, setFocusedBidOption] = useState<number | 'pass' | null>(null);
+  const lastFocusedHandIdxRef = useRef<number>(0);
+  const phaseChangedAtRef = useRef<number>(performance.now());
 
   // Optimistic flying card state: glides smoothly from hand to center while awaiting server confirmation
   const [pendingPlay, setPendingPlay] = useState<{
@@ -441,6 +448,458 @@ export const GameTable: React.FC<GameTableProps> = ({
       (state.capturedFiveHeartsTeam === 1 ? 5 : 0) -
       (state.capturedThreeSpadesTeam === 1 ? 3 : 0),
   ];
+
+  // ---------------------------------------------------------------------------
+  // Keyboard (Arrows + Space) & Xbox Controller (Gamepad API) Navigation
+  // ---------------------------------------------------------------------------
+  const visibleHand = useMemo(
+    () => state.myHand.filter((c) => !pendingPlay || c.id !== pendingPlay.card.id),
+    [state.myHand, pendingPlay]
+  );
+
+  const canPlayNow =
+    !state.isSpectator &&
+    isMyTurn &&
+    state.phase === 'playing' &&
+    !state.canClaimAll &&
+    !pendingPlay;
+
+  const navigableHandCards = useMemo(() => {
+    if (state.isSpectator || state.status !== 'playing' || state.phase !== 'playing') return [];
+    if (state.canClaimAll) return [];
+    if (canPlayNow) return visibleHand.filter((c) => legalSet.has(c.id));
+    if (canPreselectNow) return visibleHand.filter((c) => preselectLegalSet.has(c.id));
+    return visibleHand;
+  }, [
+    state.isSpectator,
+    state.status,
+    state.phase,
+    state.canClaimAll,
+    canPlayNow,
+    canPreselectNow,
+    visibleHand,
+    legalSet,
+    preselectLegalSet,
+  ]);
+
+  const isMyBiddingTurn = !state.isSpectator && isMyTurn && state.phase === 'bidding';
+
+  const legalBidOptions = useMemo<Array<number | 'pass'>>(() => {
+    if (!isMyBiddingTurn) return [];
+    const options: Array<number | 'pass'> = BID_AMOUNTS.filter((amt) =>
+      state.highestBid ? amt > state.highestBid.amount : true
+    );
+    if (canPass) options.push('pass');
+    return options;
+  }, [isMyBiddingTurn, state.highestBid, canPass]);
+
+  useEffect(() => {
+    phaseChangedAtRef.current = performance.now();
+  }, [state.phase, state.roundNumber]);
+
+  useEffect(() => {
+    lastFocusedHandIdxRef.current = 0;
+    setFocusedCardId(null);
+  }, [state.roundNumber]);
+
+  // Keep focusedCardId synced with legal/navigable cards; auto-highlight on turn in keyboard/gamepad mode
+  useEffect(() => {
+    if (navigableHandCards.length === 0) {
+      if (focusedCardId !== null) setFocusedCardId(null);
+      return;
+    }
+
+    const pickNearestCard = (): Card => {
+      const targetIdx = lastFocusedHandIdxRef.current;
+      let best = navigableHandCards[0];
+      let bestDist = Infinity;
+      for (const c of navigableHandCards) {
+        const idx = visibleHand.findIndex((h) => h.id === c.id);
+        const dist = Math.abs(idx - targetIdx);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = c;
+        }
+      }
+      return best;
+    };
+
+    if (focusedCardId !== null) {
+      if (!navigableHandCards.some((c) => c.id === focusedCardId)) {
+        const next = pickNearestCard();
+        setFocusedCardId(next.id);
+        const idx = visibleHand.findIndex((h) => h.id === next.id);
+        if (idx !== -1) lastFocusedHandIdxRef.current = idx;
+      }
+      return;
+    }
+
+    if (inputMode !== 'pointer' && (canPlayNow || canPreselectNow)) {
+      const next = pickNearestCard();
+      setFocusedCardId(next.id);
+      const idx = visibleHand.findIndex((h) => h.id === next.id);
+      if (idx !== -1) lastFocusedHandIdxRef.current = idx;
+    }
+  }, [
+    navigableHandCards,
+    visibleHand,
+    focusedCardId,
+    inputMode,
+    canPlayNow,
+    canPreselectNow,
+  ]);
+
+  // Keep focusedBidOption synced during bidding
+  useEffect(() => {
+    if (!isMyBiddingTurn || legalBidOptions.length === 0) {
+      if (focusedBidOption !== null) setFocusedBidOption(null);
+      return;
+    }
+    if (focusedBidOption !== null && !legalBidOptions.includes(focusedBidOption)) {
+      setFocusedBidOption(legalBidOptions[0]);
+      return;
+    }
+    if (focusedBidOption === null && inputMode !== 'pointer') {
+      setFocusedBidOption(legalBidOptions[0]);
+    }
+  }, [isMyBiddingTurn, legalBidOptions, focusedBidOption, inputMode]);
+
+  const vibrateRef = useRef<(duration?: number) => void>(() => {});
+
+  const handleControllerAction = useCallback(
+    (action: GamepadAction, source: 'keyboard' | 'gamepad') => {
+      if (state.isSpectator || mobileDrawerTab !== null) return;
+
+      setInputMode(source);
+
+      // Prevent previously clicked buttons from double-firing on Space/Enter
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement !== document.body &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)
+      ) {
+        document.activeElement.blur();
+      }
+
+      const maybeVibrate = (duration = 26) => {
+        if (source === 'gamepad') vibrateRef.current(duration);
+      };
+
+      // 1. Bidding phase
+      if (isMyBiddingTurn && legalBidOptions.length > 0) {
+        if (action === 'cancel') {
+          if (canPass) setFocusedBidOption('pass');
+          return;
+        }
+
+        if (action === 'confirm') {
+          if (focusedBidOption === null) {
+            setFocusedBidOption(legalBidOptions[0]);
+            return;
+          }
+          if (focusedBidOption === 'pass' && canPass) {
+            maybeVibrate(30);
+            setFocusedBidOption(null);
+            onSend({ type: 'bid', pass: true });
+          } else if (typeof focusedBidOption === 'number' && canBidOption(focusedBidOption)) {
+            maybeVibrate(30);
+            setFocusedBidOption(null);
+            onSend({ type: 'bid', pass: false, amount: focusedBidOption, noTrump: false });
+          }
+          return;
+        }
+
+        // Directional navigation across 4x3 bid grid (1..12) + Passer row
+        const numericOptions = legalBidOptions.filter((o): o is number => typeof o === 'number');
+        const cur = focusedBidOption;
+
+        if (cur === null) {
+          setFocusedBidOption(
+            action === 'left' || action === 'up'
+              ? legalBidOptions[legalBidOptions.length - 1]
+              : legalBidOptions[0]
+          );
+          return;
+        }
+
+        if (action === 'left' || action === 'right') {
+          const idx = legalBidOptions.indexOf(cur);
+          const nextIdx =
+            idx === -1
+              ? 0
+              : action === 'right'
+                ? (idx + 1) % legalBidOptions.length
+                : (idx - 1 + legalBidOptions.length) % legalBidOptions.length;
+          setFocusedBidOption(legalBidOptions[nextIdx]);
+          return;
+        }
+
+        if (action === 'down') {
+          if (cur === 'pass') {
+            setFocusedBidOption(numericOptions[0] ?? 'pass');
+            return;
+          }
+          const down1 = cur + 4;
+          const down2 = cur + 8;
+          if (numericOptions.includes(down1)) {
+            setFocusedBidOption(down1);
+          } else if (numericOptions.includes(down2)) {
+            setFocusedBidOption(down2);
+          } else if (canPass) {
+            setFocusedBidOption('pass');
+          } else {
+            // Wrap to top of same column or first legal option
+            const col = (cur - 1) % 4;
+            const inCol = numericOptions.find((n) => (n - 1) % 4 === col);
+            setFocusedBidOption(inCol ?? numericOptions[0]);
+          }
+          return;
+        }
+
+        if (action === 'up') {
+          if (cur === 'pass') {
+            setFocusedBidOption(numericOptions[numericOptions.length - 1] ?? 'pass');
+            return;
+          }
+          const up1 = cur - 4;
+          const up2 = cur - 8;
+          if (numericOptions.includes(up1)) {
+            setFocusedBidOption(up1);
+          } else if (numericOptions.includes(up2)) {
+            setFocusedBidOption(up2);
+          } else if (canPass) {
+            setFocusedBidOption('pass');
+          } else {
+            const col = (cur - 1) % 4;
+            const inCol = [...numericOptions].reverse().find((n) => (n - 1) % 4 === col);
+            setFocusedBidOption(inCol ?? numericOptions[numericOptions.length - 1]);
+          }
+        }
+        return;
+      }
+
+      // 2. "Tout manger" claim action
+      if (state.phase === 'playing' && state.canClaimAll) {
+        if (action === 'confirm') {
+          maybeVibrate(40);
+          onSend({ type: 'claim_all' });
+        }
+        return;
+      }
+
+      // 3. Hand navigation & card selection / pre-selection
+      if (state.phase === 'playing' && navigableHandCards.length > 0) {
+        if (action === 'left' || action === 'right') {
+          const curIdx = focusedCardId
+            ? navigableHandCards.findIndex((c) => c.id === focusedCardId)
+            : -1;
+          let nextCard: Card;
+          if (curIdx === -1) {
+            nextCard =
+              action === 'right'
+                ? navigableHandCards[0]
+                : navigableHandCards[navigableHandCards.length - 1];
+          } else {
+            const nextIdx =
+              action === 'right'
+                ? (curIdx + 1) % navigableHandCards.length
+                : (curIdx - 1 + navigableHandCards.length) % navigableHandCards.length;
+            nextCard = navigableHandCards[nextIdx];
+          }
+          setFocusedCardId(nextCard.id);
+          const handIdx = visibleHand.findIndex((h) => h.id === nextCard.id);
+          if (handIdx !== -1) lastFocusedHandIdxRef.current = handIdx;
+          return;
+        }
+
+        if (action === 'cancel') {
+          if (preselectedCardId) {
+            setPreselectedCardId(null);
+          } else if (source === 'keyboard') {
+            setInputMode('pointer');
+            setFocusedCardId(null);
+          }
+          return;
+        }
+
+        if (action === 'confirm') {
+          const focusedCard = focusedCardId
+            ? navigableHandCards.find((c) => c.id === focusedCardId) ?? null
+            : null;
+
+          if (canPlayNow) {
+            const target =
+              focusedCard ?? (navigableHandCards.length === 1 ? navigableHandCards[0] : null);
+            if (!target) {
+              const first = navigableHandCards[0];
+              setFocusedCardId(first.id);
+              const idx = visibleHand.findIndex((h) => h.id === first.id);
+              if (idx !== -1) lastFocusedHandIdxRef.current = idx;
+              return;
+            }
+            const cardIdx = visibleHand.findIndex((c) => c.id === target.id);
+            const total = visibleHand.length;
+            const mid = (total - 1) / 2;
+            const offset = (cardIdx >= 0 ? cardIdx : 0) - mid;
+            const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
+            maybeVibrate(30);
+            setFocusedCardId(null);
+            handlePlayCard(target, angleDeg);
+            return;
+          }
+
+          if (canPreselectNow) {
+            if (!focusedCard) {
+              const first = navigableHandCards[0];
+              setFocusedCardId(first.id);
+              const idx = visibleHand.findIndex((h) => h.id === first.id);
+              if (idx !== -1) lastFocusedHandIdxRef.current = idx;
+              return;
+            }
+            maybeVibrate(18);
+            setPreselectedCardId((cur) => (cur === focusedCard.id ? null : focusedCard.id));
+            return;
+          }
+
+          // Waiting for our turn (preselect unavailable): Space/A highlights first card for browsing
+          if (!focusedCard) {
+            const first = navigableHandCards[0];
+            setFocusedCardId(first.id);
+            const idx = visibleHand.findIndex((h) => h.id === first.id);
+            if (idx !== -1) lastFocusedHandIdxRef.current = idx;
+          }
+          return;
+        }
+      }
+
+      // 4. Round end -> ready for next round (with brief grace delay after transition)
+      if (state.phase === 'round_end' && !amIReadyForNextRound && action === 'confirm') {
+        if (performance.now() - phaseChangedAtRef.current >= 550) {
+          maybeVibrate(24);
+          onSend({ type: 'ready_next_round' });
+        }
+        return;
+      }
+
+      // 5. Game over -> return home (with brief grace delay so summary is never dismissed accidentally)
+      if (state.phase === 'game_over' && action === 'confirm') {
+        if (performance.now() - phaseChangedAtRef.current >= 800) {
+          maybeVibrate(24);
+          onLeavePage();
+        }
+      }
+    },
+    [
+      state.isSpectator,
+      state.phase,
+      state.canClaimAll,
+      mobileDrawerTab,
+      isMyBiddingTurn,
+      legalBidOptions,
+      canPass,
+      focusedBidOption,
+      canBidOption,
+      onSend,
+      navigableHandCards,
+      focusedCardId,
+      visibleHand,
+      preselectedCardId,
+      canPlayNow,
+      canPreselectNow,
+      handlePlayCard,
+      amIReadyForNextRound,
+      onLeavePage,
+    ]
+  );
+
+  const controllerActionRef = useRef(handleControllerAction);
+  controllerActionRef.current = handleControllerAction;
+
+  const { connectedGamepad, vibrate } = useGamepad({
+    enabled: !state.isSpectator && mobileDrawerTab === null,
+    onAction: (action) => controllerActionRef.current(action, 'gamepad'),
+  });
+  vibrateRef.current = vibrate;
+
+  // Automatically enable gamepad highlight mode as soon as a controller is detected
+  useEffect(() => {
+    if (connectedGamepad) {
+      setInputMode('gamepad');
+    }
+  }, [connectedGamepad]);
+
+  // Global keyboard shortcuts (Arrows + Space / Enter / Escape)
+  useEffect(() => {
+    if (state.isSpectator) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (mobileDrawerTab !== null) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        controllerActionRef.current('left', 'keyboard');
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        controllerActionRef.current('right', 'keyboard');
+        return;
+      }
+      if (e.key === 'ArrowUp' && isMyBiddingTurn) {
+        e.preventDefault();
+        controllerActionRef.current('up', 'keyboard');
+        return;
+      }
+      if (e.key === 'ArrowDown' && isMyBiddingTurn) {
+        e.preventDefault();
+        controllerActionRef.current('down', 'keyboard');
+        return;
+      }
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        if (!e.repeat) {
+          controllerActionRef.current('confirm', 'keyboard');
+        }
+        return;
+      }
+      if (e.key === 'Enter' && inputMode === 'keyboard') {
+        e.preventDefault();
+        if (!e.repeat) {
+          controllerActionRef.current('confirm', 'keyboard');
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (preselectedCardId || focusedCardId || focusedBidOption !== null) {
+          e.preventDefault();
+          controllerActionRef.current('cancel', 'keyboard');
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    state.isSpectator,
+    mobileDrawerTab,
+    isMyBiddingTurn,
+    inputMode,
+    preselectedCardId,
+    focusedCardId,
+    focusedBidOption,
+  ]);
 
   // Compact horizontal badge for Top & Bottom players
   const renderHorizontalPlayerBadge = (seatIdx: SeatIndex, compactBottom = false) => {
@@ -1104,8 +1563,17 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           </div>
 
-          {/* Right: Mobile drawers (Scores + Trick History) + Rules */}
+          {/* Right: Gamepad indicator + Mobile drawers (Scores + Trick History) + Rules */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {connectedGamepad && !state.isSpectator && (
+              <div
+                title={`Manette connectée : ${connectedGamepad.name} — Croix / Stick / LB-RB : choisir · A : sélectionner · B : annuler`}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-50 border border-emerald-200 px-2 py-1.5 text-[11px] font-bold text-emerald-700"
+              >
+                <Gamepad2 className="w-4 h-4" />
+                <span className="hidden xl:inline">Manette</span>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => setMobileDrawerTab('scores')}
@@ -1140,9 +1608,7 @@ export const GameTable: React.FC<GameTableProps> = ({
       {state.isSpectator && (
         <div className="bg-amber-100 border-b border-amber-200 px-4 py-1.5 text-center text-xs sm:text-sm text-amber-950 flex items-center justify-center gap-2">
           <Eye className="w-4 h-4 text-amber-700" />
-          <span>
-            <strong>Mode spectateur</strong> — La partie est déjà commencée, vous regardez en direct.
-          </span>
+          <strong>Mode spectateur</strong>
         </div>
       )}
 
@@ -1448,10 +1914,17 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <button
                     type="button"
                     onClick={() => onSend({ type: 'claim_all' })}
-                    className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-teal-600 hover:from-amber-400 hover:to-teal-500 text-white font-extrabold px-6 py-3 text-base shadow-lg transition cursor-pointer"
+                    className={`inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 to-teal-600 hover:from-amber-400 hover:to-teal-500 text-white font-extrabold px-6 py-3 text-base shadow-lg transition cursor-pointer ${
+                      inputMode !== 'pointer' ? 'ring-[3px] ring-amber-300 ring-offset-2' : ''
+                    }`}
                   >
                     <Crown className="w-5 h-5" />
                     Tout manger
+                    {inputMode !== 'pointer' && (
+                      <span className="ml-1 rounded-md bg-white/25 px-1.5 py-0.5 text-[11px] font-extrabold">
+                        {inputMode === 'gamepad' ? 'A' : 'Espace'}
+                      </span>
+                    )}
                   </button>
                 </div>
               )}
@@ -1488,15 +1961,23 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <div className="grid grid-cols-4 gap-2 mb-3">
                     {BID_AMOUNTS.map((amt) => {
                       const allowed = canBidOption(amt);
+                      const isFocusedBid =
+                        inputMode !== 'pointer' && focusedBidOption === amt && allowed;
                       return (
                         <button
                           key={amt}
                           type="button"
                           disabled={!allowed}
-                          onClick={() =>
-                            onSend({ type: 'bid', pass: false, amount: amt, noTrump: false })
-                          }
-                          className="rounded-xl bg-teal-600 hover:bg-teal-500 disabled:bg-stone-100 disabled:text-stone-300 disabled:cursor-not-allowed text-white font-extrabold py-2.5 text-sm shadow-xs transition cursor-pointer"
+                          onClick={() => {
+                            setInputMode('pointer');
+                            setFocusedBidOption(null);
+                            onSend({ type: 'bid', pass: false, amount: amt, noTrump: false });
+                          }}
+                          className={`rounded-xl bg-teal-600 hover:bg-teal-500 disabled:bg-stone-100 disabled:text-stone-300 disabled:cursor-not-allowed text-white font-extrabold py-2.5 text-sm shadow-xs transition cursor-pointer ${
+                            isFocusedBid
+                              ? 'ring-[3px] ring-amber-400 ring-offset-2 scale-[1.06] bg-teal-500'
+                              : ''
+                          }`}
                         >
                           {amt}
                         </button>
@@ -1507,8 +1988,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <button
                     type="button"
                     disabled={!canPass}
-                    onClick={() => onSend({ type: 'bid', pass: true })}
-                    className="w-full rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 disabled:cursor-not-allowed text-stone-700 font-bold py-2.5 text-xs sm:text-sm transition cursor-pointer"
+                    onClick={() => {
+                      setInputMode('pointer');
+                      setFocusedBidOption(null);
+                      onSend({ type: 'bid', pass: true });
+                    }}
+                    className={`w-full rounded-xl bg-stone-100 hover:bg-stone-200 disabled:opacity-50 disabled:cursor-not-allowed text-stone-700 font-bold py-2.5 text-xs sm:text-sm transition cursor-pointer ${
+                      inputMode !== 'pointer' && focusedBidOption === 'pass' && canPass
+                        ? 'ring-[3px] ring-amber-400 ring-offset-2 bg-stone-200'
+                        : ''
+                    }`}
                   >
                     {canPass ? 'Passer' : '1er joueur : mise obligatoire (1 à 12)'}
                   </button>
@@ -1571,23 +2060,23 @@ export const GameTable: React.FC<GameTableProps> = ({
                   style={{ height: 'calc(var(--fan-h) + 18px)' }}
                   className="flex items-end justify-center pb-1.5 px-2 max-w-full overflow-visible"
                 >
-                  {state.myHand
-                    .filter((c) => !pendingPlay || c.id !== pendingPlay.card.id)
-                    .map((card, idx, visibleHand) => {
+                  {visibleHand.map((card, idx) => {
                       const total = visibleHand.length;
                       const mid = (total - 1) / 2;
                       const offset = idx - mid;
                       const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
                       const arcY = Math.round(offset * offset * 1.8);
 
-                      const canPlayNow =
-                        isMyTurn && state.phase === 'playing' && !state.canClaimAll && !pendingPlay;
                       const isLegal = canPlayNow && legalSet.has(card.id);
                       const isPreselectable = canPreselectNow && preselectLegalSet.has(card.id);
                       const isPreselected = isPreselectable && preselectedCardId === card.id;
                       const isForbidden =
                         (canPlayNow && !isLegal) || (canPreselectNow && !isPreselectable);
                       const isInteractive = isLegal || isPreselectable;
+                      const isFocused = focusedCardId === card.id;
+
+                      const liftY = isFocused ? arcY - 22 : isPreselected ? arcY - 18 : arcY;
+                      const zIdx = isFocused ? 45 : isPreselected ? 35 : idx + 1;
 
                       return (
                         <div
@@ -1597,20 +2086,34 @@ export const GameTable: React.FC<GameTableProps> = ({
                             else handCardRefs.current.delete(card.id);
                           }}
                           style={{
-                            transform: `translateY(${isPreselected ? arcY - 18 : arcY}px) rotate(${angleDeg}deg)`,
+                            transform: `translateY(${liftY}px) rotate(${angleDeg}deg)`,
                             transformOrigin: 'bottom center',
                             marginLeft: idx === 0 ? 0 : 'var(--fan-overlap)',
-                            zIndex: isPreselected ? 35 : idx + 1,
+                            zIndex: zIdx,
                           }}
                           className={`relative transition-transform duration-150 ${
-                            isInteractive && !isPreselected ? 'hover:-translate-y-5 hover:z-40' : ''
+                            isInteractive && !isPreselected && !isFocused
+                              ? 'hover:-translate-y-5 hover:z-40'
+                              : ''
                           }`}
                         >
-                          {isPreselected && (
+                          {isPreselected ? (
                             <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-sky-600 text-white text-[9px] font-extrabold px-1.5 py-0.5 shadow-sm whitespace-nowrap">
                               Prévue
                             </span>
-                          )}
+                          ) : isFocused ? (
+                            <span
+                              className={`pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 rounded-full text-white text-[9px] font-extrabold px-1.5 py-0.5 shadow-sm whitespace-nowrap ${
+                                isInteractive ? 'bg-amber-500' : 'bg-stone-500/90'
+                              }`}
+                            >
+                              {isInteractive
+                                ? inputMode === 'gamepad'
+                                  ? 'A'
+                                  : 'Espace'
+                                : '▼'}
+                            </span>
+                          ) : null}
                           <PlayingCard
                             card={card}
                             size="fan"
@@ -1619,16 +2122,27 @@ export const GameTable: React.FC<GameTableProps> = ({
                             appearance={state.appearance}
                             isTrump={state.trumpSuit === card.suit}
                             className={
-                              isPreselected ? 'ring-2 ring-sky-500 shadow-lg shadow-sky-400/40' : ''
+                              isFocused
+                                ? 'ring-[3px] ring-amber-400 shadow-xl shadow-amber-400/50'
+                                : isPreselected
+                                  ? 'ring-2 ring-sky-500 shadow-lg shadow-sky-400/40'
+                                  : ''
                             }
                             onClick={
                               isLegal
-                                ? () => handlePlayCard(card, angleDeg)
+                                ? () => {
+                                    setInputMode('pointer');
+                                    setFocusedCardId(null);
+                                    handlePlayCard(card, angleDeg);
+                                  }
                                 : isPreselectable
-                                  ? () =>
+                                  ? () => {
+                                      setInputMode('pointer');
+                                      setFocusedCardId(null);
                                       setPreselectedCardId((cur) =>
                                         cur === card.id ? null : card.id
-                                      )
+                                      );
+                                    }
                                   : undefined
                             }
                           />
@@ -1725,6 +2239,11 @@ export const GameTable: React.FC<GameTableProps> = ({
                           {humanSeats.length > 1 && (
                             <span className="text-xs font-semibold opacity-85">
                               ({readyHumanCount}/{humanSeats.length} prêts)
+                            </span>
+                          )}
+                          {inputMode !== 'pointer' && (
+                            <span className="ml-1 rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] font-extrabold">
+                              {inputMode === 'gamepad' ? 'A' : 'Espace'}
                             </span>
                           )}
                         </>
@@ -1971,9 +2490,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <button
                     type="button"
                     onClick={onLeavePage}
-                    className="w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer"
+                    className={`w-full rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold py-3 transition cursor-pointer inline-flex items-center justify-center gap-2 ${
+                      inputMode !== 'pointer' ? 'ring-[3px] ring-amber-400 ring-offset-2' : ''
+                    }`}
                   >
                     Retour à l&apos;accueil
+                    {inputMode !== 'pointer' && (
+                      <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] font-extrabold">
+                        {inputMode === 'gamepad' ? 'A' : 'Espace'}
+                      </span>
+                    )}
                   </button>
                 </div>
               </div>

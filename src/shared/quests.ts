@@ -6,6 +6,7 @@ export type QuestCategory =
   | 'feats'
   | 'speed'
   | 'margins'
+  | 'close_wins'
   | 'comebacks'
   | 'ranks';
 
@@ -30,6 +31,7 @@ export const QUEST_CATEGORY_LABELS: Record<QuestCategory, string> = {
   feats: 'Exploits',
   speed: 'Victoires éclair',
   margins: 'Écarts de points',
+  close_wins: 'Fins serrées',
   comebacks: 'Remontadas',
   ranks: 'Rangs Elo',
 };
@@ -42,6 +44,7 @@ export const QUEST_CATEGORY_ORDER: readonly QuestCategory[] = [
   'feats',
   'speed',
   'margins',
+  'close_wins',
   'comebacks',
   'ranks',
 ];
@@ -250,7 +253,7 @@ export const QUESTS: readonly QuestDefinition[] = [
     target: null,
   },
 
-  // 5. Exploits (2)
+  // 5. Exploits (9)
   {
     id: 'grand_slam',
     category: 'feats',
@@ -263,6 +266,55 @@ export const QUESTS: readonly QuestDefinition[] = [
     category: 'feats',
     title: 'Sans faute',
     description: 'Gagner une partie en ayant réussi toutes ses mises (au moins 2 mises prises).',
+    target: null,
+  },
+  {
+    id: 'win_round_with_penalty',
+    category: 'feats',
+    title: 'Malgré le fardeau',
+    description: 'Réussir sa mise et gagner la manche tout en ayant capturé le bonhomme brun (-3).',
+    target: null,
+  },
+  {
+    id: 'poison_gift_3',
+    category: 'feats',
+    title: 'Cadeau empoisonné',
+    description: "Faire capturer le bonhomme brun (-3) à l'équipe adverse 3 manches de suite dans une même partie.",
+    target: null,
+  },
+  {
+    id: 'bonus_magnet',
+    category: 'feats',
+    title: 'Aimant à +5',
+    description: "Capturer le bonhomme rouge (+5) à toutes les manches d'une partie gagnée.",
+    target: null,
+  },
+  {
+    id: 'claim_all_round',
+    category: 'feats',
+    title: 'Tout manger !',
+    description: 'Terminer une manche en utilisant le bouton « Tout manger ».',
+    target: null,
+  },
+  {
+    id: 'no_red_round_win',
+    category: 'feats',
+    title: 'Main sans rouge',
+    description: 'Gagner une manche sans avoir aucune carte rouge dans sa main de départ.',
+    target: null,
+  },
+  {
+    id: 'beat_red_arsenal',
+    category: 'feats',
+    title: "Briseur d'arsenal",
+    description: 'Gagner une manche contre une équipe détenant les 5, 6, 7 rouges et le bonhomme rouge (+5).',
+    target: null,
+  },
+  {
+    id: 'modest_hand_win',
+    category: 'feats',
+    title: 'Main modeste',
+    description: 'Gagner une manche sans avoir aucun 7 ni aucune carte 0 dans sa main de départ.',
     target: null,
   },
 
@@ -289,7 +341,14 @@ export const QUESTS: readonly QuestDefinition[] = [
     target: null,
   },
 
-  // 7. Écarts de points (4)
+  // 7. Écarts de points (5)
+  {
+    id: 'margin_20',
+    category: 'margins',
+    title: 'Bel écart',
+    description: "Gagner une partie avec au moins 20 points d'avance.",
+    target: null,
+  },
   {
     id: 'margin_30',
     category: 'margins',
@@ -316,6 +375,50 @@ export const QUESTS: readonly QuestDefinition[] = [
     category: 'margins',
     title: 'Sans pitié',
     description: "Gagner une partie avec au moins 60 points d'avance.",
+    target: null,
+  },
+
+  // 8. Fins serrées (6)
+  {
+    id: 'close_opp_36',
+    category: 'close_wins',
+    title: 'Sur le fil',
+    description: 'Gagner une partie contre un adversaire qui termine avec au moins 36 points.',
+    target: null,
+  },
+  {
+    id: 'close_opp_38',
+    category: 'close_wins',
+    title: 'Sous haute tension',
+    description: 'Gagner une partie contre un adversaire qui termine avec au moins 38 points.',
+    target: null,
+  },
+  {
+    id: 'close_opp_40',
+    category: 'close_wins',
+    title: 'Photo finish',
+    description: 'Gagner une partie contre un adversaire qui termine avec au moins 40 points.',
+    target: null,
+  },
+  {
+    id: 'close_opp_42',
+    category: 'close_wins',
+    title: 'Duel de titans',
+    description: 'Gagner une partie contre un adversaire qui termine avec au moins 42 points.',
+    target: null,
+  },
+  {
+    id: 'win_by_1',
+    category: 'close_wins',
+    title: "Victoire d'un cheveu",
+    description: "Gagner une partie par exactement 1 point d'avance.",
+    target: null,
+  },
+  {
+    id: 'david_vs_goliath',
+    category: 'close_wins',
+    title: 'David contre Goliath',
+    description: "Gagner une partie contre une équipe ayant au moins 100 points Elo de moyenne de plus.",
     target: null,
   },
 

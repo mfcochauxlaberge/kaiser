@@ -1,60 +1,64 @@
 import {
   BONUS_CARD_ID,
-  type BidEntry,
   type Card,
   type ClaimedPileCard,
-  type CompletedTrick,
-  formatCardLabelFr,
   type GameReplayData,
   PENALTY_CARD_ID,
   type Rank,
+  type ReplayBidEvent,
   type RoundSummary,
   type SeatIndex,
   type Suit,
-  SUIT_NAMES_FR,
   type TeamIndex,
   type TrickCard,
 } from './types';
 
-export type ReplayFrameKind =
-  | 'deal'
-  | 'bid'
-  | 'card'
-  | 'trick_end'
-  | 'claim_all'
-  | 'round_end'
-  | 'game_over';
-
-export interface ReplayFrame {
-  index: number;
-  kind: ReplayFrameKind;
-  roundNumber: number;
-  dealerSeat: SeatIndex;
-  activeSeat: SeatIndex | null;
-  hands: [Card[], Card[], Card[], Card[]];
-  bids: BidEntry[];
-  highestBid: { seat: SeatIndex; amount: number; noTrump: boolean } | null;
-  trumpSuit: Suit | null;
-  trickNumber: number;
-  currentTrick: TrickCard[];
-  trickWinnerSeat: SeatIndex | null;
-  claimedBySeat: SeatIndex | null;
-  claimedPile: ClaimedPileCard[];
-  tricksWon: [number, number];
-  capturedFiveHeartsTeam: TeamIndex | null;
-  capturedThreeSpadesTeam: TeamIndex | null;
-  scores: [number, number];
-  roundsHistory: RoundSummary[];
-  tricksHistory: CompletedTrick[];
-  roundSummary: RoundSummary | null;
-  actionText: string;
-  /** Relative autoplay dwell multiplier (1.0 = normal move, 1.5–2.0 = trick/round pause) */
-  dwellMultiplier: number;
+export interface FeedTrickPlay {
+  order: number;
+  seat: SeatIndex;
+  card: Card;
+  autoPlayed?: boolean;
+  definedTrump: boolean;
+  isWinner: boolean;
+  isBonus: boolean;
+  isPenalty: boolean;
 }
 
-export interface ReplayTimeline {
-  frames: ReplayFrame[];
-  roundStarts: Array<{ roundNumber: number; frameIndex: number }>;
+export type FeedPlayGroup =
+  | {
+      kind: 'trick';
+      trickNumber: number;
+      plays: FeedTrickPlay[];
+      winnerSeat: SeatIndex | null;
+      winnerTeam: TeamIndex | null;
+      capturedBonus: boolean;
+      capturedPenalty: boolean;
+    }
+  | {
+      kind: 'claim_all';
+      trickNumber: number;
+      seat: SeatIndex;
+      team: TeamIndex;
+      remainingTricks: number;
+      claimedPile: ClaimedPileCard[];
+      capturedBonus: boolean;
+      capturedPenalty: boolean;
+    };
+
+export interface FeedRoundSection {
+  roundNumber: number;
+  dealerSeat: SeatIndex;
+  initialHands: [Card[], Card[], Card[], Card[]];
+  hasHands: boolean;
+  bids: Array<ReplayBidEvent & { isWinningBid: boolean }>;
+  highestBid: { seat: SeatIndex; amount: number; noTrump: boolean } | null;
+  trumpSuit: Suit | null;
+  groups: FeedPlayGroup[];
+  summary: RoundSummary | null;
+}
+
+export interface ReplayActionFeed {
+  rounds: FeedRoundSection[];
   hasCardMoves: boolean;
 }
 
@@ -91,339 +95,101 @@ function evaluateTrickWinner(cards: TrickCard[], trumpSuit: Suit | null): SeatIn
   return best.seat;
 }
 
-function cloneHands(hands: [Card[], Card[], Card[], Card[]]): [Card[], Card[], Card[], Card[]] {
-  return [[...hands[0]], [...hands[1]], [...hands[2]], [...hands[3]]];
-}
-
-export function buildReplayTimeline(replay: GameReplayData): ReplayTimeline {
-  const frames: ReplayFrame[] = [];
-  const roundStarts: Array<{ roundNumber: number; frameIndex: number }> = [];
+export function buildReplayActionFeed(replay: GameReplayData): ReplayActionFeed {
   let hasCardMoves = false;
 
-  const seatName = (seat: SeatIndex): string =>
-    replay.seats[seat]?.username ?? `Siège ${seat + 1}`;
+  const rounds: FeedRoundSection[] = replay.rounds.map((round) => {
+    const bids = round.bids.map((b) => ({
+      ...b,
+      isWinningBid:
+        !b.pass &&
+        round.highestBid !== null &&
+        round.highestBid.seat === b.seat &&
+        round.highestBid.amount === b.amount,
+    }));
 
-  let runningScores: [number, number] = [0, 0];
-  const runningRoundsHistory: RoundSummary[] = [];
-  const runningTricksHistory: CompletedTrick[] = [];
-
-  for (const round of replay.rounds) {
-    roundStarts.push({ roundNumber: round.roundNumber, frameIndex: frames.length });
-
-    const hands: [Card[], Card[], Card[], Card[]] = cloneHands(round.initialHands);
-    const bids: BidEntry[] = [];
-    let highestBid: { seat: SeatIndex; amount: number; noTrump: boolean } | null = null;
-    let trumpSuit: Suit | null = null;
-    let currentTrick: TrickCard[] = [];
+    const groups: FeedPlayGroup[] = [];
     let trickNumber = 1;
-    const tricksWon: [number, number] = [0, 0];
-    let capturedFiveHeartsTeam: TeamIndex | null = null;
-    let capturedThreeSpadesTeam: TeamIndex | null = null;
+    let trumpSuit: Suit | null = round.plays.length === 0 ? round.trumpSuit : null;
+    let pendingTrick: Array<{ seat: SeatIndex; card: Card; autoPlayed?: boolean; definedTrump: boolean }> = [];
 
-    // 1. Deal frame
-    frames.push({
-      index: frames.length,
-      kind: 'deal',
-      roundNumber: round.roundNumber,
-      dealerSeat: round.dealerSeat,
-      activeSeat: round.dealerSeat,
-      hands: cloneHands(hands),
-      bids: [],
-      highestBid: null,
-      trumpSuit: null,
-      trickNumber: 0,
-      currentTrick: [],
-      trickWinnerSeat: null,
-      claimedBySeat: null,
-      claimedPile: [],
-      tricksWon: [0, 0],
-      capturedFiveHeartsTeam: null,
-      capturedThreeSpadesTeam: null,
-      scores: [...runningScores] as [number, number],
-      roundsHistory: [...runningRoundsHistory],
-      tricksHistory: [...runningTricksHistory],
-      roundSummary: null,
-      actionText: `Ronde ${round.roundNumber} — Distribution (${seatName(round.dealerSeat)} donne)`,
-      dwellMultiplier: 1.2,
-    });
-
-    // 2. Bid frames
-    for (let bIdx = 0; bIdx < round.bids.length; bIdx++) {
-      const b = round.bids[bIdx];
-      bids.push({
-        seat: b.seat,
-        pass: b.pass,
-        amount: b.pass ? 0 : b.amount,
-        noTrump: b.pass ? false : b.noTrump,
+    const flushTrick = () => {
+      if (pendingTrick.length === 0) return;
+      const trickCards: TrickCard[] = pendingTrick.map((p) => ({ seat: p.seat, card: p.card }));
+      const isComplete = trickCards.length === 4;
+      const winnerSeat = isComplete ? evaluateTrickWinner(trickCards, trumpSuit) : null;
+      const winnerTeam = winnerSeat !== null ? ((winnerSeat % 2) as TeamIndex) : null;
+      const plays: FeedTrickPlay[] = pendingTrick.map((p, idx) => ({
+        order: idx + 1,
+        seat: p.seat,
+        card: p.card,
+        autoPlayed: p.autoPlayed,
+        definedTrump: p.definedTrump,
+        isWinner: winnerSeat !== null && p.seat === winnerSeat,
+        isBonus: p.card.id === BONUS_CARD_ID,
+        isPenalty: p.card.id === PENALTY_CARD_ID,
+      }));
+      groups.push({
+        kind: 'trick',
+        trickNumber,
+        plays,
+        winnerSeat,
+        winnerTeam,
+        capturedBonus: plays.some((p) => p.isBonus),
+        capturedPenalty: plays.some((p) => p.isPenalty),
       });
-      if (!b.pass) {
-        highestBid = { seat: b.seat, amount: b.amount, noTrump: b.noTrump };
-      }
-      const isFinalBid = bIdx === round.bids.length - 1;
-      if (isFinalBid && round.highestBid) {
-        highestBid = { ...round.highestBid };
-      }
-      const bidDesc = b.pass
-        ? `${seatName(b.seat)} passe`
-        : `${seatName(b.seat)} mise ${b.amount}${b.noTrump ? ' sans atout' : ''}`;
-      const suffix =
-        isFinalBid && highestBid
-          ? ` — ${seatName(highestBid.seat)} remporte la mise à ${highestBid.amount}`
-          : '';
+      pendingTrick = [];
+      trickNumber += 1;
+    };
 
-      frames.push({
-        index: frames.length,
-        kind: 'bid',
-        roundNumber: round.roundNumber,
-        dealerSeat: round.dealerSeat,
-        activeSeat: b.seat,
-        hands: cloneHands(hands),
-        bids: [...bids],
-        highestBid: highestBid ? { ...highestBid } : null,
-        trumpSuit: round.plays.length === 0 ? round.trumpSuit : null,
-        trickNumber: 0,
-        currentTrick: [],
-        trickWinnerSeat: null,
-        claimedBySeat: null,
-        claimedPile: [],
-        tricksWon: [0, 0],
-        capturedFiveHeartsTeam: null,
-        capturedThreeSpadesTeam: null,
-        scores: [...runningScores] as [number, number],
-        roundsHistory: [...runningRoundsHistory],
-        tricksHistory: [...runningTricksHistory],
-        roundSummary: null,
-        actionText: `${b.autoPlayed ? '⏱️ ' : ''}${bidDesc}${suffix}`,
-        dwellMultiplier: isFinalBid ? 1.35 : 0.9,
-      });
-    }
-
-    // 3. Card plays & claim_all frames
     for (const play of round.plays) {
       hasCardMoves = true;
       if (play.kind === 'claim_all') {
-        const claimTeam = (play.seat % 2) as TeamIndex;
-        tricksWon[claimTeam] += play.remainingTricks;
-        for (const item of play.claimedPile) {
-          if (item.card.id === BONUS_CARD_ID) capturedFiveHeartsTeam = claimTeam;
-          if (item.card.id === PENALTY_CARD_ID) capturedThreeSpadesTeam = claimTeam;
-        }
-        runningTricksHistory.push({
-          roundNumber: round.roundNumber,
-          trickNumber,
-          cards: play.claimedPile.map((c) => ({ seat: c.seat, card: c.card })),
-          winnerSeat: play.seat,
-          winnerName: seatName(play.seat),
-          winnerTeam: claimTeam,
-          isClaimAll: true,
-          claimedTricksCount: play.remainingTricks,
-        });
-        currentTrick = [];
-        hands[0] = [];
-        hands[1] = [];
-        hands[2] = [];
-        hands[3] = [];
-
-        frames.push({
-          index: frames.length,
+        flushTrick();
+        groups.push({
           kind: 'claim_all',
-          roundNumber: round.roundNumber,
-          dealerSeat: round.dealerSeat,
-          activeSeat: play.seat,
-          hands: cloneHands(hands),
-          bids: [...bids],
-          highestBid: highestBid ? { ...highestBid } : null,
-          trumpSuit,
           trickNumber,
-          currentTrick: [],
-          trickWinnerSeat: play.seat,
-          claimedBySeat: play.seat,
-          claimedPile: [...play.claimedPile],
-          tricksWon: [...tricksWon] as [number, number],
-          capturedFiveHeartsTeam,
-          capturedThreeSpadesTeam,
-          scores: [...runningScores] as [number, number],
-          roundsHistory: [...runningRoundsHistory],
-          tricksHistory: [...runningTricksHistory],
-          roundSummary: null,
-          actionText: `${seatName(play.seat)} mange tout ! (+${play.remainingTricks} levées)`,
-          dwellMultiplier: 2.0,
+          seat: play.seat,
+          team: (play.seat % 2) as TeamIndex,
+          remainingTricks: play.remainingTricks,
+          claimedPile: play.claimedPile,
+          capturedBonus: play.claimedPile.some((c) => c.card.id === BONUS_CARD_ID),
+          capturedPenalty: play.claimedPile.some((c) => c.card.id === PENALTY_CARD_ID),
         });
         continue;
       }
 
-      // Normal card play
-      if (currentTrick.length === 4) {
-        currentTrick = [];
-        trickNumber += 1;
-      }
-
-      const seatHand = hands[play.seat];
-      const cardIdx = seatHand.findIndex((c) => c.id === play.card.id);
-      if (cardIdx !== -1) {
-        seatHand.splice(cardIdx, 1);
-      }
-
-      let definedTrump = false;
-      if (trickNumber === 1 && currentTrick.length === 0 && trumpSuit === null) {
+      const definedTrump = trickNumber === 1 && pendingTrick.length === 0 && trumpSuit === null;
+      if (definedTrump) {
         trumpSuit = play.card.suit;
-        definedTrump = true;
       }
-
-      currentTrick.push({ seat: play.seat, card: play.card });
-      const cardLabel = formatCardLabelFr(play.card, replay.appearance);
-
-      if (currentTrick.length < 4) {
-        frames.push({
-          index: frames.length,
-          kind: 'card',
-          roundNumber: round.roundNumber,
-          dealerSeat: round.dealerSeat,
-          activeSeat: play.seat,
-          hands: cloneHands(hands),
-          bids: [...bids],
-          highestBid: highestBid ? { ...highestBid } : null,
-          trumpSuit,
-          trickNumber,
-          currentTrick: [...currentTrick],
-          trickWinnerSeat: null,
-          claimedBySeat: null,
-          claimedPile: [],
-          tricksWon: [...tricksWon] as [number, number],
-          capturedFiveHeartsTeam,
-          capturedThreeSpadesTeam,
-          scores: [...runningScores] as [number, number],
-          roundsHistory: [...runningRoundsHistory],
-          tricksHistory: [...runningTricksHistory],
-          roundSummary: null,
-          actionText: definedTrump
-            ? `${play.autoPlayed ? '⏱️ ' : ''}${seatName(play.seat)} joue ${cardLabel} — Atout ${SUIT_NAMES_FR[play.card.suit]} !`
-            : `${play.autoPlayed ? '⏱️ ' : ''}${seatName(play.seat)} joue ${cardLabel}`,
-          dwellMultiplier: 1.0,
-        });
-      } else {
-        // 4th card completes the trick!
-        const winnerSeat = evaluateTrickWinner(currentTrick, trumpSuit);
-        const winnerTeam = (winnerSeat % 2) as TeamIndex;
-        tricksWon[winnerTeam] += 1;
-        if (currentTrick.some((t) => t.card.id === BONUS_CARD_ID)) {
-          capturedFiveHeartsTeam = winnerTeam;
-        }
-        if (currentTrick.some((t) => t.card.id === PENALTY_CARD_ID)) {
-          capturedThreeSpadesTeam = winnerTeam;
-        }
-        runningTricksHistory.push({
-          roundNumber: round.roundNumber,
-          trickNumber,
-          cards: [...currentTrick],
-          winnerSeat,
-          winnerName: seatName(winnerSeat),
-          winnerTeam,
-        });
-
-        frames.push({
-          index: frames.length,
-          kind: 'trick_end',
-          roundNumber: round.roundNumber,
-          dealerSeat: round.dealerSeat,
-          activeSeat: play.seat,
-          hands: cloneHands(hands),
-          bids: [...bids],
-          highestBid: highestBid ? { ...highestBid } : null,
-          trumpSuit,
-          trickNumber,
-          currentTrick: [...currentTrick],
-          trickWinnerSeat: winnerSeat,
-          claimedBySeat: null,
-          claimedPile: [],
-          tricksWon: [...tricksWon] as [number, number],
-          capturedFiveHeartsTeam,
-          capturedThreeSpadesTeam,
-          scores: [...runningScores] as [number, number],
-          roundsHistory: [...runningRoundsHistory],
-          tricksHistory: [...runningTricksHistory],
-          roundSummary: null,
-          actionText: `${seatName(play.seat)} joue ${cardLabel} — ${seatName(winnerSeat)} gagne la levée #${trickNumber}`,
-          dwellMultiplier: 1.55,
-        });
-      }
-    }
-
-    // 4. Round summary frame
-    if (round.summary) {
-      runningScores = [round.summary.team0Total, round.summary.team1Total];
-      runningRoundsHistory.push(round.summary);
-      const bidderName = seatName(round.summary.bidderSeat);
-      const statusTxt = round.summary.bidSucceeded
-        ? `${bidderName} réussit sa mise (${round.summary.bidAmount})`
-        : `${bidderName} rate sa mise (${round.summary.bidAmount})`;
-
-      frames.push({
-        index: frames.length,
-        kind: 'round_end',
-        roundNumber: round.roundNumber,
-        dealerSeat: round.dealerSeat,
-        activeSeat: round.summary.bidderSeat,
-        hands: [[], [], [], []],
-        bids: [...bids],
-        highestBid: highestBid ? { ...highestBid } : null,
-        trumpSuit: round.summary.trumpSuit,
-        trickNumber: 8,
-        currentTrick: [],
-        trickWinnerSeat: null,
-        claimedBySeat: null,
-        claimedPile: [],
-        tricksWon: [round.summary.team0Tricks, round.summary.team1Tricks],
-        capturedFiveHeartsTeam: round.summary.fiveHeartsTeam,
-        capturedThreeSpadesTeam: round.summary.threeSpadesTeam,
-        scores: [...runningScores] as [number, number],
-        roundsHistory: [...runningRoundsHistory],
-        tricksHistory: [...runningTricksHistory],
-        roundSummary: round.summary,
-        actionText: `Fin de la ronde ${round.roundNumber} — ${statusTxt} (${round.summary.team0Total} à ${round.summary.team1Total})`,
-        dwellMultiplier: 2.0,
+      pendingTrick.push({
+        seat: play.seat,
+        card: play.card,
+        autoPlayed: play.autoPlayed,
+        definedTrump,
       });
+
+      if (pendingTrick.length === 4) {
+        flushTrick();
+      }
     }
-  }
 
-  // 5. Final Game Over frame
-  const lastRound = replay.rounds[replay.rounds.length - 1];
-  const team0Names = [seatName(0), seatName(2)].join(' & ');
-  const team1Names = [seatName(1), seatName(3)].join(' & ');
-  const winnerText =
-    replay.winningTeam === 0
-      ? `${team0Names} remportent la partie (${replay.finalScores[0]} à ${replay.finalScores[1]}) !`
-      : replay.winningTeam === 1
-        ? `${team1Names} remportent la partie (${replay.finalScores[1]} à ${replay.finalScores[0]}) !`
-        : `Partie terminée (${replay.finalScores[0]} à ${replay.finalScores[1]})`;
+    flushTrick();
 
-  frames.push({
-    index: frames.length,
-    kind: 'game_over',
-    roundNumber: lastRound?.roundNumber ?? 0,
-    dealerSeat: lastRound?.dealerSeat ?? 0,
-    activeSeat: null,
-    hands: [[], [], [], []],
-    bids: [],
-    highestBid: lastRound?.highestBid ?? null,
-    trumpSuit: lastRound?.trumpSuit ?? null,
-    trickNumber: 8,
-    currentTrick: [],
-    trickWinnerSeat: null,
-    claimedBySeat: null,
-    claimedPile: [],
-    tricksWon: lastRound?.summary
-      ? [lastRound.summary.team0Tricks, lastRound.summary.team1Tricks]
-      : [0, 0],
-    capturedFiveHeartsTeam: lastRound?.summary?.fiveHeartsTeam ?? null,
-    capturedThreeSpadesTeam: lastRound?.summary?.threeSpadesTeam ?? null,
-    scores: [...replay.finalScores] as [number, number],
-    roundsHistory: [...runningRoundsHistory],
-    tricksHistory: [...runningTricksHistory],
-    roundSummary: lastRound?.summary ?? null,
-    actionText: replay.forfeitTeam !== null ? `⏱️ Forfait — ${winnerText}` : `🏆 ${winnerText}`,
-    dwellMultiplier: 1.0,
+    const hasHands = round.initialHands.some((h) => h.length > 0);
+    return {
+      roundNumber: round.roundNumber,
+      dealerSeat: round.dealerSeat,
+      initialHands: round.initialHands,
+      hasHands,
+      bids,
+      highestBid: round.highestBid,
+      trumpSuit: trumpSuit ?? round.trumpSuit,
+      groups,
+      summary: round.summary,
+    };
   });
 
-  return { frames, roundStarts, hasCardMoves };
+  return { rounds, hasCardMoves };
 }
