@@ -14,6 +14,64 @@ export const RankIcon: React.FC<RankIconProps> = ({ rank, className = 'w-5 h-5',
     title ?? (typeof rank === 'string' ? rank : `${rank.name} (${rank.rangeLabel} Elo)`);
 
   switch (id) {
+    case 'feuillage':
+      return (
+        <svg
+          viewBox="0 0 32 32"
+          className={`inline-block shrink-0 ${className}`}
+          role="img"
+          aria-label={label}
+        >
+          <title>{label}</title>
+          <defs>
+            <linearGradient id={`${uid}-f1`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#86efac" />
+              <stop offset="50%" stopColor="#22c55e" />
+              <stop offset="100%" stopColor="#15803d" />
+            </linearGradient>
+            <linearGradient id={`${uid}-f2`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#bbf7d0" />
+              <stop offset="100%" stopColor="#166534" />
+            </linearGradient>
+          </defs>
+          {/* Soft botanical circle crest */}
+          <circle
+            cx="16"
+            cy="16"
+            r="12.5"
+            fill="#ecfdf5"
+            stroke="#16a34a"
+            strokeWidth="1.7"
+          />
+          {/* Left leaf */}
+          <path
+            d="M15.8 23.2 C9.2 21.8 6.8 16.5 9.2 10.6 C13.5 11.4 16.5 15.2 15.8 23.2 Z"
+            fill={`url(#${uid}-f1)`}
+            stroke="#166534"
+            strokeWidth="1.15"
+            strokeLinejoin="round"
+          />
+          {/* Right leaf */}
+          <path
+            d="M16.2 23.2 C22.8 21.6 25.2 16 22.4 9.2 C17.8 10.4 15.4 14.8 16.2 23.2 Z"
+            fill={`url(#${uid}-f2)`}
+            stroke="#166534"
+            strokeWidth="1.15"
+            strokeLinejoin="round"
+          />
+          {/* Center stem & delicate veins */}
+          <path
+            d="M16 26 V13.5 M16 19.5 L11.8 15.2 M16 18.2 L20.2 14"
+            fill="none"
+            stroke="#14532d"
+            strokeWidth="1.25"
+            strokeLinecap="round"
+          />
+          {/* Small top sprout highlight */}
+          <circle cx="16" cy="9.2" r="1.5" fill="#4ade80" stroke="#15803d" strokeWidth="0.8" />
+        </svg>
+      );
+
     case 'bois':
       return (
         <svg
@@ -387,6 +445,76 @@ export const RankIcon: React.FC<RankIconProps> = ({ rank, className = 'w-5 h-5',
             fill="#ffffff"
             stroke="#38bdf8"
             strokeWidth="0.4"
+          />
+        </svg>
+      );
+
+    case 'diamant_noir':
+      return (
+        <svg
+          viewBox="0 0 32 32"
+          className={`inline-block shrink-0 ${className}`}
+          role="img"
+          aria-label={label}
+        >
+          <title>{label}</title>
+          <defs>
+            <linearGradient id={`${uid}-dn1`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#52525b" />
+              <stop offset="35%" stopColor="#27272a" />
+              <stop offset="72%" stopColor="#18181b" />
+              <stop offset="100%" stopColor="#09090b" />
+            </linearGradient>
+            <linearGradient id={`${uid}-dn2`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#e4e4e7" />
+              <stop offset="50%" stopColor="#a78bfa" />
+              <stop offset="100%" stopColor="#3f3f46" />
+            </linearGradient>
+            <linearGradient id={`${uid}-dn-glint`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#c4b5fd" />
+              <stop offset="100%" stopColor="#4c1d95" />
+            </linearGradient>
+          </defs>
+          {/* Elite obsidian brilliant-cut diamond */}
+          <polygon
+            points="9,4.5 23,4.5 29.2,12.2 16,29 2.8,12.2"
+            fill={`url(#${uid}-dn1)`}
+            stroke={`url(#${uid}-dn2)`}
+            strokeWidth="1.75"
+            strokeLinejoin="round"
+          />
+          {/* Top crown table with metallic sheen */}
+          <polygon points="11.5,4.5 20.5,4.5 22.2,12.2 9.8,12.2" fill="#52525b" opacity="0.88" />
+          {/* Left & right crown facets */}
+          <polygon points="9,4.5 11.5,4.5 9.8,12.2 2.8,12.2" fill="#71717a" opacity="0.72" />
+          <polygon points="20.5,4.5 23,4.5 29.2,12.2 22.2,12.2" fill="#3f3f46" opacity="0.82" />
+          {/* Iridescent violet-obsidian center pavilion facet */}
+          <polygon
+            points="9.8,12.2 22.2,12.2 16,29"
+            fill={`url(#${uid}-dn-glint)`}
+            opacity="0.48"
+          />
+          {/* Deep onyx right shadow facet */}
+          <polygon points="22.2,12.2 29.2,12.2 16,29" fill="#09090b" opacity="0.65" />
+          {/* Crisp luminous facet lines */}
+          <path
+            d="M2.8 12.2 H29.2 M11.5 4.5 L9.8 12.2 L16 29 L22.2 12.2 L20.5 4.5"
+            fill="none"
+            stroke="#e4e4e7"
+            strokeWidth="0.95"
+            opacity="0.75"
+          />
+          {/* Dual prestige sparkles (top-right violet-white + left glint) */}
+          <path
+            d="M26.6 2.8 L27.4 5.1 L29.7 5.9 L27.4 6.7 L26.6 9 L25.8 6.7 L23.5 5.9 L25.8 5.1 Z"
+            fill="#f5f3ff"
+            stroke="#a78bfa"
+            strokeWidth="0.45"
+          />
+          <path
+            d="M5.4 4.2 L5.9 5.5 L7.2 6 L5.9 6.5 L5.4 7.8 L4.9 6.5 L3.6 6 L4.9 5.5 Z"
+            fill="#e4e4e7"
+            opacity="0.9"
           />
         </svg>
       );

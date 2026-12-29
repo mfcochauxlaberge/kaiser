@@ -1,7 +1,7 @@
 import type { SeatIndex, TeamIndex } from '../shared/types';
 
 export const DEFAULT_ELO = 1200;
-export const ELO_K_FACTOR = 32;
+export const ELO_K_FACTOR = 20;
 
 export interface EloSeatInput {
   seat: SeatIndex;
