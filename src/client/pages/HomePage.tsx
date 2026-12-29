@@ -403,12 +403,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="w-10 h-10 rounded-2xl bg-[#fdf8ec] border border-[#c7b89c] flex items-center justify-center shadow-xs">
               <SuitEmblem suit="FR" className="w-6 h-6" />
             </div>
-            <div>
-              <h1 className="font-display text-xl font-bold text-stone-900 leading-none">
-                <span className="text-teal-700">Kaiser</span>
-              </h1>
-              <p className="text-[11px] text-stone-500">Soirée de cartes · Objectif 40 pts</p>
-            </div>
+            <h1 className="font-display text-xl font-bold text-stone-900 leading-none">
+              <span className="text-teal-700">Kaiser</span>
+            </h1>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
