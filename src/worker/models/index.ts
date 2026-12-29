@@ -9,6 +9,7 @@ import { gem4NeonMed1225 } from './gem-4-neon-med-1225';
 import { harryBot } from './harry';
 import { hippyBot } from './hippy';
 import { ludoBot } from './ludo';
+import { newtonBot } from './newton';
 import { rexBot } from './rex';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
 
@@ -20,6 +21,7 @@ export const AI_MODELS: AIModel[] = [
   gem4HydroHigh2512,
   claudeSonnet55Med,
   claudeOpus55Med2512,
+  newtonBot,
   harryBot,
   colinBot,
   rexBot,
