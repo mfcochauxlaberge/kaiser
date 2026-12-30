@@ -725,23 +725,37 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-2xl font-extrabold text-amber-800">{user.elo}</div>
-                    <RankBadge elo={user.elo} size="xs" />
-                  </div>
-                  <div className="text-xs text-stone-500 mt-0.5">Score Elo &amp; rang</div>
+                  <div className="text-2xl font-extrabold text-amber-800">{user.elo}</div>
+                  <div className="text-xs text-stone-500 mt-0.5">Score Elo</div>
                 </div>
+                {(() => {
+                  const myRank = getRankForElo(user.elo);
+                  return (
+                    <div
+                      title={`${myRank.name} (${myRank.rangeLabel} Elo)`}
+                      className="rounded-2xl bg-stone-50 border border-stone-200/80 p-3.5 flex flex-col justify-between min-w-0"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <RankIcon rank={myRank} className="w-7 h-7 shrink-0" />
+                        <div className={`text-lg font-extrabold leading-tight truncate ${myRank.textClass}`}>
+                          {myRank.name}
+                        </div>
+                      </div>
+                      <div className="text-xs text-stone-500 mt-0.5">Rang</div>
+                    </div>
+                  );
+                })()}
                 <div className="rounded-2xl bg-stone-50 border border-stone-200/70 p-3.5">
                   <div className="text-2xl font-extrabold text-stone-900">{user.rankedPlayed}</div>
                   <div className="text-xs text-stone-500 mt-0.5">Parties classées</div>
                 </div>
-                <div className="rounded-2xl bg-teal-50/70 border border-teal-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-teal-700">{user.rankedWon}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Victoires</div>
-                </div>
-                <div className="rounded-2xl bg-rose-50/70 border border-rose-200/70 p-3.5">
-                  <div className="text-2xl font-extrabold text-rose-600">{user.rankedLost}</div>
-                  <div className="text-xs text-stone-500 mt-0.5">Défaites</div>
+                <div className="rounded-2xl bg-teal-50/60 border border-teal-200/70 p-3.5">
+                  <div className="text-2xl font-extrabold flex items-baseline gap-1.5">
+                    <span className="text-teal-700">{user.rankedWon}</span>
+                    <span className="text-stone-300 text-lg font-bold">/</span>
+                    <span className="text-rose-600">{user.rankedLost}</span>
+                  </div>
+                  <div className="text-xs text-stone-500 mt-0.5">Victoires / Défaites</div>
                 </div>
               </div>
             </div>
