@@ -314,7 +314,7 @@ export const QUESTS: readonly QuestDefinition[] = [
     id: 'modest_hand_win',
     category: 'feats',
     title: 'Main modeste',
-    description: 'Gagner une manche sans avoir aucun 7 ni aucune carte 0 dans sa main de départ.',
+    description: 'Gagner une manche sans avoir aucun 7 ni aucun bonhomme dans sa main de départ.',
     target: null,
   },
 
