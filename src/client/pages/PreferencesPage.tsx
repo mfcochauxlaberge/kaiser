@@ -81,7 +81,7 @@ const APPEARANCE_OPTIONS: Array<{
   {
     id: 'wildlife',
     title: 'Faune du Québec',
-    subtitle: 'Illustrations naturalistes : Cardinal (+5), Grenouille, Ours (-3) et Geai bleu.',
+    subtitle: 'Illustrations naturalistes : Cardinal (+5), Grenouille, Castor (-3) et Geai bleu.',
   },
   {
     id: 'gems',

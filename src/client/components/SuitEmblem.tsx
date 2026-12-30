@@ -189,21 +189,30 @@ export const SuitEmblem: React.FC<SuitEmblemProps> = ({
       );
     }
     if (suit === 'DE') {
-      // Ours — tête d'ours géométrique (Brun)
+      // Castor — tête de castor simplifiée avec petites oreilles, joues rondes et deux grandes incisives (Brun)
       return (
         <svg viewBox="0 0 32 32" className={className} fill="none" aria-hidden="true">
-          <circle cx="8.2" cy="9.2" r="4.2" fill={fill} />
-          <circle cx="23.8" cy="9.2" r="4.2" fill={fill} />
-          <circle cx="8.2" cy="9.2" r="1.7" fill={innerDotFill} />
-          <circle cx="23.8" cy="9.2" r="1.7" fill={innerDotFill} />
+          {/* Petites oreilles rondes */}
+          <circle cx="8.6" cy="9.2" r="3.1" fill={fill} />
+          <circle cx="23.4" cy="9.2" r="3.1" fill={fill} />
+          <circle cx="8.6" cy="9.2" r="1.2" fill={innerDotFill} />
+          <circle cx="23.4" cy="9.2" r="1.2" fill={innerDotFill} />
+          {/* Tête et joues rondes */}
           <path
-            d="M5.5 16.8C5.5 11.4 10.1 7.6 16 7.6C21.9 7.6 26.5 11.4 26.5 16.8C26.5 22.8 21.8 27.4 16 27.4C10.2 27.4 5.5 22.8 5.5 16.8Z"
+            d="M5.2 17.4C5.2 11.4 9.8 7.4 16 7.4C22.2 7.4 26.8 11.4 26.8 17.4C26.8 21.6 23.6 24.4 19.6 24.8H12.4C8.4 24.4 5.2 21.6 5.2 17.4Z"
             fill={fill}
           />
-          <circle cx="11.5" cy="14.8" r="1.3" fill={innerDotFill} />
-          <circle cx="20.5" cy="14.8" r="1.3" fill={innerDotFill} />
-          <ellipse cx="16" cy="20.6" rx="4.4" ry="3.4" fill={innerDotFill} />
-          <ellipse cx="16" cy="19.4" rx="2.1" ry="1.4" fill={fill} />
+          {/* Yeux */}
+          <circle cx="11.6" cy="14" r="1.35" fill={innerDotFill} />
+          <circle cx="20.4" cy="14" r="1.35" fill={innerDotFill} />
+          {/* Museau / joues claires */}
+          <ellipse cx="13.1" cy="19.6" rx="3.2" ry="2.3" fill={innerDotFill} />
+          <ellipse cx="18.9" cy="19.6" rx="3.2" ry="2.3" fill={innerDotFill} />
+          {/* Truffe */}
+          <ellipse cx="16" cy="17.6" rx="2.3" ry="1.5" fill={fill} />
+          {/* Deux grandes incisives caractéristiques du castor */}
+          <rect x="13.1" y="21.4" width="2.55" height="6.2" rx="0.8" fill={innerDotFill} stroke={fill} strokeWidth="1.2" />
+          <rect x="16.35" y="21.4" width="2.55" height="6.2" rx="0.8" fill={innerDotFill} stroke={fill} strokeWidth="1.2" />
         </svg>
       );
     }

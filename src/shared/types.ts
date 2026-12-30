@@ -601,7 +601,7 @@ export const FRUITS_SUIT_NAMES_FR: Record<Suit, string> = {
 export const WILDLIFE_SUIT_NAMES_FR: Record<Suit, string> = {
   FR: 'Cardinal',
   RU: 'Grenouille',
-  DE: 'Ours',
+  DE: 'Castor',
   EN: 'Geai bleu',
 };
 
