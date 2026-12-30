@@ -2,8 +2,6 @@ import type { Env } from '../env';
 import { isBidLegal } from '../kaiser';
 import { claudeOpus55Med2512 } from './claude-opus-55-med-2512';
 import { claudeSonnet55Med } from './claude-sonnet-55-med-2512';
-import { gem4HydroHigh2512 } from './gem-4-hydro-high-2512';
-import { harryBot } from './harry';
 import { ludoBot } from './ludo';
 import { newtonBot } from './newton';
 import type { AIModel, ModelBidContext, ModelBidDecision, ModelCardContext } from './types';
@@ -15,8 +13,6 @@ export const AI_MODELS: AIModel[] = [
   newtonBot,
   claudeOpus55Med2512,
   claudeSonnet55Med,
-  harryBot,
-  gem4HydroHigh2512,
   ludoBot,
 ];
 
