@@ -2263,9 +2263,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
                   {isSeatedPlayer
                     ? state.winningTeam === primaryTeam
-                      ? 'Victoire de ton équipe !'
-                      : "Victoire de l'autre équipe !"
-                    : `Victoire de l'Équipe ${state.winningTeam === 0 ? 'A' : 'B'} !`}
+                      ? 'Victoire de ton équipe\u00A0!'
+                      : "Victoire de l'autre équipe\u00A0!"
+                    : `Victoire de l'Équipe ${state.winningTeam === 0 ? 'A' : 'B'}\u00A0!`}
                 </h2>
                 {state.forfeitTeam !== null && (
                   <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-3 py-0.5 text-xs font-bold">
