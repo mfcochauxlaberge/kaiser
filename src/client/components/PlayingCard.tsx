@@ -198,7 +198,7 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         : appearance === 'elements'
           ? `/elements/zero_${card.suit.toLowerCase()}.jpg`
           : ILLUSTRATED_HERO_APPEARANCES.has(appearance)
-            ? `/${appearance}/zero_${card.suit.toLowerCase()}.png`
+            ? `/${appearance}/zero_${card.suit.toLowerCase()}.png?v=2`
             : `/portraits/${card.suit.toLowerCase()}.png`;
   const numberFontFamily = isPokemon
     ? "'Pokemon Solid', 'Plus Jakarta Sans', sans-serif"
