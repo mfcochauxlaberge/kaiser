@@ -1131,7 +1131,6 @@ export class GameRoom extends DurableObject<Env> {
     }
 
     if (room.turnSeat !== mySeat) {
-      this.sendError(ws, 'Ce n’est pas votre tour.');
       return;
     }
 
