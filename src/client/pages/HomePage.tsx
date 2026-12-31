@@ -507,10 +507,10 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               <span
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shrink-0 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold shrink-0 transition border ${
                   liveExpanded
-                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                    : 'bg-rose-600 text-white shadow-xs shadow-rose-300/60'
+                    ? 'bg-teal-50/80 text-teal-800 border-teal-200'
+                    : 'bg-white text-teal-700 border-teal-200/80 shadow-2xs'
                 }`}
               >
                 {liveExpanded ? 'Masquer' : 'Voir'}
