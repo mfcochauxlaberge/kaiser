@@ -29,6 +29,7 @@ import {
   GraduationCap,
   SlidersHorizontal,
   Target,
+  ChevronDown,
 } from 'lucide-react';
 import type {
   GameListItem,
@@ -115,7 +116,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [wsReconnectNonce, setWsReconnectNonce] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
 
-  const [tab, setTab] = useState<'leaderboard' | 'quests' | 'active' | 'history'>('leaderboard');
+  const [tab, setTab] = useState<'leaderboard' | 'quests' | 'history'>('leaderboard');
+  const [liveExpanded, setLiveExpanded] = useState(false);
   const [leaderboardFilter, setLeaderboardFilter] = useState<'all' | 'user' | 'ai'>('all');
   const [questLbFilter, setQuestLbFilter] = useState<'all' | 'user' | 'ai'>('all');
   const [activeGames, setActiveGames] = useState<GameListItem[]>([]);
@@ -479,7 +481,146 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-7 space-y-7">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-7 space-y-6">
+        {/* Live Active Games Bar — shown only when games are currently active */}
+        {activeGames.length > 0 && (
+          <section className="rounded-2xl bg-white/95 border border-rose-200/80 shadow-md shadow-rose-200/20 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setLiveExpanded((prev) => !prev)}
+              aria-expanded={liveExpanded}
+              className="w-full px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-rose-50/40 transition cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="relative flex h-2.5 w-2.5 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
+                </span>
+                <span className="inline-flex items-center rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                  Live
+                </span>
+                <span className="text-sm font-bold text-stone-800 truncate">
+                  {activeGames.length === 1
+                    ? '1 partie en cours en ce moment'
+                    : `${activeGames.length} parties en cours en ce moment`}
+                </span>
+              </div>
+
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-200/80 px-3 py-1.5 text-xs font-bold text-stone-700 shrink-0">
+                {liveExpanded ? 'Masquer' : 'Voir'}
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                    liveExpanded ? 'rotate-180' : ''
+                  }`}
+                />
+              </span>
+            </button>
+
+            {liveExpanded && (
+              <div className="px-4 sm:px-5 pb-4 pt-3 border-t border-rose-100/80 bg-stone-50/40">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {activeGames.map((g) => (
+                    <div
+                      key={g.id}
+                      className="rounded-2xl bg-white border border-stone-200 hover:border-teal-400 p-4 transition flex flex-col justify-between gap-3.5 shadow-xs"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-lg font-extrabold text-stone-900 tracking-wider">
+                              {g.code}
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                                g.status === 'waiting'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-teal-100 text-teal-800'
+                              }`}
+                            >
+                              {g.status === 'waiting'
+                                ? 'En attente'
+                                : `En cours · Ronde ${g.roundsPlayed + 1}`}
+                            </span>
+                            {g.status === 'waiting' && (
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                  g.isPrivate
+                                    ? 'bg-stone-200 text-stone-700'
+                                    : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {g.isPrivate ? (
+                                  <>
+                                    <Lock className="w-2.5 h-2.5" />
+                                    Privé
+                                  </>
+                                ) : (
+                                  <>
+                                    <Globe className="w-2.5 h-2.5" />
+                                    Public
+                                  </>
+                                )}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-stone-500 mt-1">Hôte : {g.hostUsername}</p>
+                        </div>
+
+                        {g.status === 'playing' && (
+                          <div className="text-right font-mono text-sm shrink-0">
+                            <span className="text-teal-700 font-extrabold">{g.team0Score}</span>
+                            <span className="text-stone-400 mx-1.5">-</span>
+                            <span className="text-indigo-700 font-extrabold">{g.team1Score}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {g.players.map((p) => (
+                          <span
+                            key={p.seat}
+                            className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-xl border ${
+                              p.team === 0
+                                ? 'bg-teal-50 border-teal-200 text-teal-800'
+                                : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                            }`}
+                          >
+                            {p.isBot && <Bot className="w-3 h-3" />}
+                            {p.username}
+                          </span>
+                        ))}
+                        {g.status === 'waiting' && g.players.length < 4 && (
+                          <span className="text-xs px-2.5 py-1 rounded-xl border border-dashed border-stone-300 text-stone-400">
+                            {4 - g.players.length} place(s) libre(s)
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenGame(g.code)}
+                        className="w-full rounded-xl bg-stone-50 hover:bg-teal-600 hover:text-white border border-stone-200 hover:border-teal-600 text-stone-800 font-bold py-2.5 text-sm transition flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        {g.status === 'waiting' ? (
+                          <>
+                            <Play className="w-4 h-4" />
+                            Rejoindre le salon
+                          </>
+                        ) : (
+                          <>
+                            <Eye className="w-4 h-4" />
+                            Ouvrir / Regarder
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Hero: Create or Join by Code + Personal Stats */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Hero: Team Lobby + Find/Create/Join Salon */}
@@ -901,18 +1042,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setTab('active')}
-                className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
-                  tab === 'active'
-                    ? 'bg-teal-600 text-white shadow-xs'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200/70'
-                }`}
-              >
-                <Play className="w-4 h-4" />
-                En cours ({activeGames.length})
-              </button>
-              <button
-                type="button"
                 onClick={() => setTab('history')}
                 className={`flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition cursor-pointer ${
                   tab === 'history'
@@ -934,115 +1063,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               Actualiser
             </button>
           </div>
-
-          {tab === 'active' && (
-            <div>
-              {activeGames.length === 0 ? (
-                <div className="text-center py-12 text-stone-400">
-                  Aucune partie en cours pour le moment. Créez-en une pour commencer !
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {activeGames.map((g) => (
-                    <div
-                      key={g.id}
-                      className="rounded-2xl bg-stone-50/90 border border-stone-200 hover:border-teal-400 p-4 transition flex flex-col justify-between gap-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-lg font-extrabold text-stone-900 tracking-wider">
-                              {g.code}
-                            </span>
-                            <span
-                              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                                g.status === 'waiting'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-teal-100 text-teal-800'
-                              }`}
-                            >
-                              {g.status === 'waiting'
-                                ? 'En attente'
-                                : `En cours · Ronde ${g.roundsPlayed + 1}`}
-                            </span>
-                            {g.status === 'waiting' && (
-                              <span
-                                className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  g.isPrivate
-                                    ? 'bg-stone-200 text-stone-700'
-                                    : 'bg-emerald-100 text-emerald-800'
-                                }`}
-                              >
-                                {g.isPrivate ? (
-                                  <>
-                                    <Lock className="w-2.5 h-2.5" />
-                                    Privé
-                                  </>
-                                ) : (
-                                  <>
-                                    <Globe className="w-2.5 h-2.5" />
-                                    Public
-                                  </>
-                                )}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-stone-500 mt-1">Hôte : {g.hostUsername}</p>
-                        </div>
-
-                        {g.status === 'playing' && (
-                          <div className="text-right font-mono text-sm">
-                            <span className="text-teal-700 font-extrabold">{g.team0Score}</span>
-                            <span className="text-stone-400 mx-1.5">-</span>
-                            <span className="text-indigo-700 font-extrabold">{g.team1Score}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {g.players.map((p) => (
-                          <span
-                            key={p.seat}
-                            className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-xl border ${
-                              p.team === 0
-                                ? 'bg-teal-50 border-teal-200 text-teal-800'
-                                : 'bg-indigo-50 border-indigo-200 text-indigo-800'
-                            }`}
-                          >
-                            {p.isBot && <Bot className="w-3 h-3" />}
-                            {p.username}
-                          </span>
-                        ))}
-                        {g.status === 'waiting' && g.players.length < 4 && (
-                          <span className="text-xs px-2.5 py-1 rounded-xl border border-dashed border-stone-300 text-stone-400">
-                            {4 - g.players.length} place(s) libre(s)
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenGame(g.code)}
-                        className="w-full rounded-xl bg-white hover:bg-teal-600 hover:text-white border border-stone-200 hover:border-teal-600 text-stone-800 font-bold py-2.5 text-sm transition flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        {g.status === 'waiting' ? (
-                          <>
-                            <Play className="w-4 h-4" />
-                            Rejoindre le salon
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="w-4 h-4" />
-                            Ouvrir / Regarder
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
 
           {tab === 'history' && (
             <div className="space-y-3">
