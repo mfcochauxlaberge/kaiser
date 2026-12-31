@@ -104,10 +104,10 @@ const COMEBACK_MILESTONES: Array<[string, number]> = [
 ];
 
 const RANK_MILESTONES: Array<[string, number]> = [
-  ['rank_or', 1340],
+  ['rank_or', 1350],
   ['rank_platine', 1400],
-  ['rank_diamant', 1460],
-  ['rank_diamant_noir', 1520],
+  ['rank_diamant', 1450],
+  ['rank_diamant_noir', 1500],
 ];
 
 async function computeCurrentWinStreak(

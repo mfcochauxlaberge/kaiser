@@ -22,16 +22,16 @@ export interface RankInfo {
 }
 
 /**
- * 9 rangs du plus bas au plus haut avec plages égales de 60 points (Bois à partir de 1100) :
- * - Feuillage    : < 1100
- * - Bois         : 1100 – 1159 (60 pts)
- * - Pierre       : 1160 – 1219 (60 pts — Elo de départ 1200)
- * - Bronze       : 1220 – 1279 (60 pts)
- * - Argent       : 1280 – 1339 (60 pts)
- * - Or           : 1340 – 1399 (60 pts)
- * - Platine      : 1400 – 1459 (60 pts)
- * - Diamant      : 1460 – 1519 (60 pts)
- * - Diamant noir : 1520+
+ * 9 rangs du plus bas au plus haut avec plages égales de 50 points (Diamant noir à 1500+) :
+ * - Feuillage    : < 1150
+ * - Bois         : 1150 – 1199 (50 pts)
+ * - Pierre       : 1200 – 1249 (50 pts — Elo de départ 1200)
+ * - Bronze       : 1250 – 1299 (50 pts)
+ * - Argent       : 1300 – 1349 (50 pts)
+ * - Or           : 1350 – 1399 (50 pts)
+ * - Platine      : 1400 – 1449 (50 pts)
+ * - Diamant      : 1450 – 1499 (50 pts)
+ * - Diamant noir : 1500+
  */
 export const RANKS: readonly RankInfo[] = [
   {
@@ -39,8 +39,8 @@ export const RANKS: readonly RankInfo[] = [
     name: 'Feuillage',
     order: 0,
     minElo: null,
-    maxElo: 1099,
-    rangeLabel: '< 1100',
+    maxElo: 1149,
+    rangeLabel: '< 1150',
     badgeClass: 'bg-emerald-50 border-emerald-300 text-emerald-900',
     textClass: 'text-emerald-700',
     accentHex: '#16a34a',
@@ -49,9 +49,9 @@ export const RANKS: readonly RankInfo[] = [
     id: 'bois',
     name: 'Bois',
     order: 1,
-    minElo: 1100,
-    maxElo: 1159,
-    rangeLabel: '1100 – 1159',
+    minElo: 1150,
+    maxElo: 1199,
+    rangeLabel: '1150 – 1199',
     badgeClass: 'bg-amber-950/10 border-amber-800/30 text-amber-950',
     textClass: 'text-amber-900',
     accentHex: '#8b5a2b',
@@ -60,9 +60,9 @@ export const RANKS: readonly RankInfo[] = [
     id: 'pierre',
     name: 'Pierre',
     order: 2,
-    minElo: 1160,
-    maxElo: 1219,
-    rangeLabel: '1160 – 1219',
+    minElo: 1200,
+    maxElo: 1249,
+    rangeLabel: '1200 – 1249',
     badgeClass: 'bg-slate-100 border-slate-300 text-slate-700',
     textClass: 'text-slate-700',
     accentHex: '#64748b',
@@ -71,9 +71,9 @@ export const RANKS: readonly RankInfo[] = [
     id: 'bronze',
     name: 'Bronze',
     order: 3,
-    minElo: 1220,
-    maxElo: 1279,
-    rangeLabel: '1220 – 1279',
+    minElo: 1250,
+    maxElo: 1299,
+    rangeLabel: '1250 – 1299',
     badgeClass: 'bg-orange-100/80 border-orange-300 text-orange-900',
     textClass: 'text-orange-800',
     accentHex: '#c26d38',
@@ -82,9 +82,9 @@ export const RANKS: readonly RankInfo[] = [
     id: 'argent',
     name: 'Argent',
     order: 4,
-    minElo: 1280,
-    maxElo: 1339,
-    rangeLabel: '1280 – 1339',
+    minElo: 1300,
+    maxElo: 1349,
+    rangeLabel: '1300 – 1349',
     badgeClass: 'bg-zinc-100 border-zinc-300 text-zinc-800',
     textClass: 'text-zinc-700',
     accentHex: '#94a3b8',
@@ -93,9 +93,9 @@ export const RANKS: readonly RankInfo[] = [
     id: 'or',
     name: 'Or',
     order: 5,
-    minElo: 1340,
+    minElo: 1350,
     maxElo: 1399,
-    rangeLabel: '1340 – 1399',
+    rangeLabel: '1350 – 1399',
     badgeClass: 'bg-amber-100 border-amber-300 text-amber-900',
     textClass: 'text-amber-700',
     accentHex: '#d97706',
@@ -105,8 +105,8 @@ export const RANKS: readonly RankInfo[] = [
     name: 'Platine',
     order: 6,
     minElo: 1400,
-    maxElo: 1459,
-    rangeLabel: '1400 – 1459',
+    maxElo: 1449,
+    rangeLabel: '1400 – 1449',
     badgeClass: 'bg-cyan-50 border-cyan-300 text-cyan-900',
     textClass: 'text-cyan-800',
     accentHex: '#0891b2',
@@ -115,9 +115,9 @@ export const RANKS: readonly RankInfo[] = [
     id: 'diamant',
     name: 'Diamant',
     order: 7,
-    minElo: 1460,
-    maxElo: 1519,
-    rangeLabel: '1460 – 1519',
+    minElo: 1450,
+    maxElo: 1499,
+    rangeLabel: '1450 – 1499',
     badgeClass: 'bg-indigo-100/90 border-sky-400 text-indigo-950',
     textClass: 'text-indigo-700',
     accentHex: '#2563eb',
@@ -126,9 +126,9 @@ export const RANKS: readonly RankInfo[] = [
     id: 'diamant_noir',
     name: 'Diamant noir',
     order: 8,
-    minElo: 1520,
+    minElo: 1500,
     maxElo: null,
-    rangeLabel: '1520+',
+    rangeLabel: '1500+',
     badgeClass: 'bg-zinc-900 border-violet-400/70 text-zinc-100',
     textClass: 'text-zinc-900',
     accentHex: '#18181b',
@@ -173,7 +173,7 @@ export function getNextRankProgress(elo: number): {
   if (!next || next.minElo === null) {
     return { current, next: null, pointsToNext: 0, progressPct: 100 };
   }
-  const floor = current.minElo ?? Math.min(value, next.minElo - 60);
+  const floor = current.minElo ?? Math.min(value, next.minElo - 50);
   const span = Math.max(1, next.minElo - floor);
   const progressPct = Math.max(0, Math.min(100, Math.round(((value - floor) / span) * 100)));
   return {
