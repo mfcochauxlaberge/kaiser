@@ -13,10 +13,12 @@ import {
   type MatchHistoryResponse,
   type MatchHistorySummary,
   normalizeCardAppearance,
+  normalizeTableStyle,
   type ProfileEloPoint,
   type ProfileRecentGame,
   type SeatIndex,
   type StandoutPlayer,
+  type TableStyle,
   type TeamIndex,
 } from '../shared/types';
 import {
@@ -274,18 +276,25 @@ export default {
         }
         const body = (await request.json().catch(() => ({}))) as {
           appearance?: string;
+          tableStyle?: string;
           preselectCard?: boolean;
         };
         const appearance: CardAppearance =
           body.appearance !== undefined
             ? normalizeCardAppearance(body.appearance)
             : user.appearance;
+        const tableStyle: TableStyle =
+          body.tableStyle !== undefined
+            ? normalizeTableStyle(body.tableStyle)
+            : user.tableStyle;
         const preselectCard: boolean =
           typeof body.preselectCard === 'boolean' ? body.preselectCard : user.preselectCard;
-        await env.DB.prepare('UPDATE users SET appearance = ?, preselect_card = ? WHERE id = ?')
-          .bind(appearance, preselectCard ? 1 : 0, user.id)
+        await env.DB.prepare(
+          'UPDATE users SET appearance = ?, table_style = ?, preselect_card = ? WHERE id = ?'
+        )
+          .bind(appearance, tableStyle, preselectCard ? 1 : 0, user.id)
           .run();
-        return json({ user: { ...user, appearance, preselectCard } });
+        return json({ user: { ...user, appearance, tableStyle, preselectCard } });
       }
 
       if (pathname === '/api/preferences/username' && request.method === 'PATCH') {
@@ -993,11 +1002,12 @@ export default {
 
         const now = Date.now();
         const gameAppearance: CardAppearance = normalizeCardAppearance(user.appearance);
+        const gameTableStyle: TableStyle = normalizeTableStyle(user.tableStyle);
         await env.DB.prepare(
-          `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, started_at, last_activity_at)
-           VALUES (?, ?, 'competitive', 'playing', 1, ?, ?, ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, is_private, appearance, table_style, host_user_id, created_at, started_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'playing', 1, ?, ?, ?, ?, ?, ?)`
         )
-          .bind(gameId, code, gameAppearance, user.id, now, now, now)
+          .bind(gameId, code, gameAppearance, gameTableStyle, user.id, now, now, now)
           .run();
 
         const doId = env.GAME_ROOM.idFromName(code);
@@ -1011,6 +1021,7 @@ export default {
             hostUserId: user.id,
             hostUsername: user.username,
             appearance: gameAppearance,
+            tableStyle: gameTableStyle,
             premadeTeams: [Boolean(partner), false],
             seats: orderedSeats.map((s, idx) => ({
               seat: idx as SeatIndex,
@@ -1133,11 +1144,12 @@ export default {
 
         const now = Date.now();
         const gameAppearance: CardAppearance = normalizeCardAppearance(user.appearance);
+        const gameTableStyle: TableStyle = normalizeTableStyle(user.tableStyle);
         await env.DB.prepare(
-          `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, started_at, last_activity_at)
-           VALUES (?, ?, 'practice', 'playing', 1, ?, ?, ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, is_private, appearance, table_style, host_user_id, created_at, started_at, last_activity_at)
+           VALUES (?, ?, 'practice', 'playing', 1, ?, ?, ?, ?, ?, ?)`
         )
-          .bind(gameId, code, gameAppearance, user.id, now, now, now)
+          .bind(gameId, code, gameAppearance, gameTableStyle, user.id, now, now, now)
           .run();
 
         const doId = env.GAME_ROOM.idFromName(code);
@@ -1152,6 +1164,7 @@ export default {
             hostUserId: user.id,
             hostUsername: user.username,
             appearance: gameAppearance,
+            tableStyle: gameTableStyle,
             premadeTeams: [Boolean(partner), false],
             seats: orderedSeats.map((s, idx) => ({
               seat: idx as SeatIndex,
@@ -1219,14 +1232,15 @@ export default {
 
         const now = Date.now();
         const gameAppearance: CardAppearance = normalizeCardAppearance(user.appearance);
+        const gameTableStyle: TableStyle = normalizeTableStyle(user.tableStyle);
         await env.DB.prepare(
-          `INSERT INTO games (id, code, mode, status, is_private, appearance, host_user_id, created_at, last_activity_at)
-           VALUES (?, ?, 'competitive', 'waiting', 1, ?, ?, ?, ?)`
+          `INSERT INTO games (id, code, mode, status, is_private, appearance, table_style, host_user_id, created_at, last_activity_at)
+           VALUES (?, ?, 'competitive', 'waiting', 1, ?, ?, ?, ?, ?)`
         )
-          .bind(gameId, code, gameAppearance, user.id, now, now)
+          .bind(gameId, code, gameAppearance, gameTableStyle, user.id, now, now)
           .run();
 
-        // Initialize Durable Object room (private by default, competitive Elo, host's appearance)
+        // Initialize Durable Object room (private by default, competitive Elo, host's appearance & tableStyle)
         const doId = env.GAME_ROOM.idFromName(code);
         const stub = env.GAME_ROOM.get(doId);
         const initRes = await stub.fetch('https://room.internal/init', {
@@ -1239,6 +1253,7 @@ export default {
             hostUsername: user.username,
             hostElo: user.elo,
             appearance: gameAppearance,
+            tableStyle: gameTableStyle,
             partner,
           }),
         });

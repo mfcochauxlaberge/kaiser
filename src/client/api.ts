@@ -9,6 +9,7 @@ import type {
   MatchHistoryResponse,
   QuestLeaderboardEntry,
   QuestsPageData,
+  TableStyle,
   UserProfile,
 } from '../shared/types';
 
@@ -54,6 +55,7 @@ export async function apiMe(): Promise<{ user: UserProfile | null }> {
 
 export async function apiUpdatePreferences(prefs: {
   appearance?: CardAppearance;
+  tableStyle?: TableStyle;
   preselectCard?: boolean;
 }): Promise<{ user: UserProfile }> {
   return apiFetch('/api/preferences', {

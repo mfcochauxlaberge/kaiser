@@ -1,4 +1,8 @@
-import { normalizeCardAppearance, type UserProfile } from '../shared/types';
+import {
+  normalizeCardAppearance,
+  normalizeTableStyle,
+  type UserProfile,
+} from '../shared/types';
 import type { Env } from './env';
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
@@ -93,6 +97,7 @@ export function mapUserRow(row: Record<string, unknown>): UserProfile {
     bidsWon: Number(row.bids_won ?? 0),
     bidsMade: Number(row.bids_made ?? 0),
     appearance: normalizeCardAppearance(row.appearance),
+    tableStyle: normalizeTableStyle(row.table_style),
     preselectCard: row.preselect_card === undefined ? true : Boolean(Number(row.preselect_card)),
     createdAt: Number(row.created_at ?? 0),
   };

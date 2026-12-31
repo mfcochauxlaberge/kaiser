@@ -42,6 +42,7 @@ import {
 import { PlayingCard } from '../components/PlayingCard';
 import { RankIcon } from '../components/RankBadge';
 import { SuitEmblem } from '../components/SuitEmblem';
+import { getTabletopSurfaceClass, TabletopDecor } from '../components/TabletopDecor';
 import { type GamepadAction, useGamepad } from '../hooks/useGamepad';
 
 export interface FloatingEmoji {
@@ -1614,7 +1615,10 @@ export const GameTable: React.FC<GameTableProps> = ({
       <div className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
         <div className="flex flex-col gap-2.5 min-w-0">
           {/* Friendly Tabletop Container — scales cleanly with window size while keeping East/West & center cards stationary */}
-          <div className="kaiser-tabletop relative h-[clamp(580px,calc(100dvh-135px),680px)] sm:h-[clamp(660px,calc(100dvh-135px),920px)] rounded-[2rem] friendly-table border-[6px] border-[#c9a982] px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden">
+          <div
+            className={`kaiser-tabletop relative h-[clamp(580px,calc(100dvh-135px),680px)] sm:h-[clamp(660px,calc(100dvh-135px),920px)] rounded-[2rem] ${getTabletopSurfaceClass(state.tableStyle)} px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden`}
+          >
+            <TabletopDecor style={state.tableStyle} />
             {/* Floating Emojis Layer — starts near sender's name & drifts toward the center while fading out */}
             {floatingEmojis.length > 0 && (
               <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
@@ -1679,7 +1683,7 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
 
           {/* FIXED-CENTER MIDDLE PLAY ZONE (Left & Right players pinned at exact vertical midpoint + 4 center trick cards) */}
-          <div className="relative flex-1 w-full">
+          <div className="relative flex-1 w-full z-[5]">
             {renderRotatedSidePlayerBadge(leftSeat, 'left')}
             {renderRotatedSidePlayerBadge(rightSeat, 'right')}
 

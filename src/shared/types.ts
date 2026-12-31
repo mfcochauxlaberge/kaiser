@@ -44,6 +44,16 @@ export function normalizeCardAppearance(value: unknown): CardAppearance {
   return 'classic';
 }
 
+export type TableStyle = 'classic' | 'teal' | 'watercolor' | 'slate' | 'forest';
+
+export function normalizeTableStyle(value: unknown): TableStyle {
+  if (value === 'teal') return 'teal';
+  if (value === 'watercolor') return 'watercolor';
+  if (value === 'slate') return 'slate';
+  if (value === 'forest') return 'forest';
+  return 'classic';
+}
+
 export type RoundPhase =
   | 'bidding'
   | 'playing'
@@ -152,6 +162,7 @@ export interface PublicGameState {
   hostDisconnectedSince?: number | null;
   isPrivate: boolean;
   appearance: CardAppearance;
+  tableStyle: TableStyle;
   targetScore: number; // 40
   seats: [SeatInfo, SeatInfo, SeatInfo, SeatInfo];
   spectators: SpectatorInfo[];
@@ -213,6 +224,7 @@ export interface UserProfile {
   bidsWon: number;
   bidsMade: number;
   appearance: CardAppearance;
+  tableStyle: TableStyle;
   preselectCard: boolean;
   createdAt: number;
 }

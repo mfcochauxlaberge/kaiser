@@ -4,6 +4,7 @@ import {
   Check,
   Eye,
   KeyRound,
+  Layers,
   Loader2,
   Palette,
   SlidersHorizontal,
@@ -16,11 +17,17 @@ import {
   type Rank,
   type Suit,
   SUIT_NAMES_FR,
+  type TableStyle,
   type UserProfile,
 } from '../../shared/types';
 import { apiUpdatePassword, apiUpdatePreferences, apiUpdateUsername } from '../api';
 import { PlayingCard } from '../components/PlayingCard';
 import { SuitEmblem } from '../components/SuitEmblem';
+import {
+  getTabletopSurfaceClass,
+  TABLE_STYLE_OPTIONS,
+  TabletopDecor,
+} from '../components/TabletopDecor';
 
 const ALL_SUITS: Suit[] = ['FR', 'RU', 'DE', 'EN'];
 const ALL_RANKS: Rank[] = ['0', '7', '6', '5', '4', '3', '2', '1'];
@@ -111,23 +118,32 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
   onBack,
 }) => {
   const [selected, setSelected] = useState<CardAppearance>(user.appearance ?? 'classic');
+  const [selectedTable, setSelectedTable] = useState<TableStyle>(user.tableStyle ?? 'classic');
   const [preselectCard, setPreselectCard] = useState<boolean>(user.preselectCard ?? true);
   const [savingAppearance, setSavingAppearance] = useState(false);
+  const [savingTable, setSavingTable] = useState(false);
   const [savingPreselect, setSavingPreselect] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
+  const [tableError, setTableError] = useState<string | null>(null);
   const [previewAppearance, setPreviewAppearance] = useState<CardAppearance | null>(null);
+  const [previewTableStyle, setPreviewTableStyle] = useState<TableStyle | null>(null);
   const [previewTrump, setPreviewTrump] = useState(false);
 
+  const hasOpenModal = Boolean(previewAppearance || previewTableStyle);
+
   useEffect(() => {
-    if (!previewAppearance) return;
+    if (!hasOpenModal) return;
     const prevBodyOverflow = document.body.style.overflow;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPreviewAppearance(null);
+      if (e.key === 'Escape') {
+        setPreviewAppearance(null);
+        setPreviewTableStyle(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -135,10 +151,14 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
       document.body.style.overflow = prevBodyOverflow;
       document.documentElement.style.overflow = prevHtmlOverflow;
     };
-  }, [previewAppearance]);
+  }, [hasOpenModal]);
 
   const previewOption = previewAppearance
     ? APPEARANCE_OPTIONS.find((opt) => opt.id === previewAppearance) ?? null
+    : null;
+
+  const previewTableOption = previewTableStyle
+    ? TABLE_STYLE_OPTIONS.find((opt) => opt.id === previewTableStyle) ?? null
     : null;
 
   // Username change state
@@ -173,6 +193,27 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
       setSelected(user.appearance ?? 'classic');
     } finally {
       setSavingAppearance(false);
+    }
+  };
+
+  const handleSelectTableStyle = async (tableStyle: TableStyle) => {
+    if (savingTable || tableStyle === selectedTable) return;
+    setSelectedTable(tableStyle);
+    setSavingTable(true);
+    setTableError(null);
+    setSavedNotice(null);
+    try {
+      const res = await apiUpdatePreferences({ tableStyle });
+      onUserUpdated(res.user);
+      setSavedNotice('Table de jeu enregistrée !');
+      window.setTimeout(() => setSavedNotice(null), 3000);
+    } catch (err) {
+      setTableError(
+        err instanceof Error ? err.message : "Impossible d'enregistrer la table de jeu."
+      );
+      setSelectedTable(user.tableStyle ?? 'classic');
+    } finally {
+      setSavingTable(false);
     }
   };
 
@@ -278,7 +319,7 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
               {savedNotice}
             </span>
           )}
-          {savingAppearance && (
+          {(savingAppearance || savingTable) && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 border border-stone-200 px-3 py-1 text-xs font-semibold text-stone-600">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Enregistrement…
@@ -457,7 +498,9 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                       </div>
 
                       {/* Compact live mini card fan */}
-                      <div className="rounded-xl friendly-table border border-[#c9a982] py-2 px-1 flex items-center justify-center overflow-hidden">
+                      <div
+                        className={`relative rounded-xl ${getTabletopSurfaceClass(selectedTable, true)} py-2 px-1 flex items-center justify-center overflow-hidden`}
+                      >
                         {PREVIEW_CARDS.map((c, idx) => (
                           <div
                             key={c.id}
@@ -483,6 +526,101 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                         setPreviewTrump(false);
                         setPreviewAppearance(opt.id);
                       }}
+                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 transition cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-teal-600" />
+                      Voir
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Section: Table de jeu */}
+          <section className="space-y-4 pt-6 border-t border-stone-100">
+            <div>
+              <h2 className="font-display text-xl font-bold text-stone-900 flex items-center gap-2">
+                <Layers className="w-5 h-5 text-teal-600" />
+                Table de jeu
+              </h2>
+              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                Lors d&apos;une partie, la table jouée est celle choisie par l&apos;hôte du salon.
+              </p>
+            </div>
+
+            {tableError && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
+                {tableError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
+              {TABLE_STYLE_OPTIONS.map((opt) => {
+                const isActive = selectedTable === opt.id;
+                return (
+                  <div
+                    key={opt.id}
+                    className={`rounded-2xl border-2 p-2.5 sm:p-3 transition flex flex-col justify-between gap-2 ${
+                      isActive
+                        ? 'bg-teal-50/75 border-teal-500 shadow-sm shadow-teal-600/10'
+                        : 'bg-stone-50/70 hover:bg-white border-stone-200 hover:border-stone-300'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      disabled={savingTable}
+                      onClick={() => handleSelectTableStyle(opt.id)}
+                      className="text-left flex flex-col gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <div className="min-w-0 flex items-center gap-1.5">
+                          <span className="font-display text-sm sm:text-[15px] font-bold text-stone-900 truncate">
+                            {opt.title}
+                          </span>
+                          {opt.isDefault && (
+                            <span className="hidden sm:inline-flex rounded-full bg-stone-200/80 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-stone-600 shrink-0">
+                              Défaut
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border transition ${
+                            isActive
+                              ? 'bg-teal-600 border-teal-600 text-white'
+                              : 'bg-white border-stone-300 text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" />
+                        </span>
+                      </div>
+
+                      {/* Live miniature tabletop preview */}
+                      <div
+                        className={`relative h-24 sm:h-28 rounded-xl ${getTabletopSurfaceClass(opt.id, true)} overflow-hidden flex items-center justify-center`}
+                      >
+                        <TabletopDecor style={opt.id} compact />
+                        {/* Miniature 4-card trick cross */}
+                        <div className="relative z-10 w-16 h-14 flex items-center justify-center">
+                          <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 w-4 h-5.5 rounded-[3px] bg-white border border-stone-300 shadow-xs flex items-center justify-center text-[8px] font-black text-red-600">
+                            7
+                          </div>
+                          <div className="absolute top-1/2 left-1 -translate-y-1/2 w-4 h-5.5 rounded-[3px] bg-white border border-stone-300 shadow-xs flex items-center justify-center text-[8px] font-black text-blue-600">
+                            6
+                          </div>
+                          <div className="absolute top-1/2 right-1 -translate-y-1/2 w-4 h-5.5 rounded-[3px] bg-white border border-stone-300 shadow-xs flex items-center justify-center text-[8px] font-black text-emerald-700">
+                            5
+                          </div>
+                          <div className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-4 h-5.5 rounded-[3px] bg-white border border-stone-300 shadow-xs flex items-center justify-center text-[8px] font-black text-amber-800">
+                            0
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPreviewTableStyle(opt.id)}
                       className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 px-2.5 py-1.5 text-xs font-bold text-stone-700 transition cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5 text-teal-600" />
@@ -641,9 +779,12 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                 </label>
               </div>
 
-              <div className="rounded-2xl friendly-table border-2 border-[#c9a982] p-3 sm:p-4 space-y-4">
+              <div
+                className={`relative rounded-2xl ${getTabletopSurfaceClass(selectedTable, true)} p-3 sm:p-4 space-y-4 overflow-hidden`}
+              >
+                <TabletopDecor style={selectedTable} />
                 {ALL_SUITS.map((suit) => (
-                  <div key={suit} className="space-y-2">
+                  <div key={suit} className="relative z-10 space-y-2">
                     <div className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-stone-200/80 px-2.5 py-0.5 text-xs font-bold text-stone-800 shadow-2xs">
                       <SuitEmblem suit={suit} appearance={previewOption.id} className="w-4 h-4" />
                       <span>{SUIT_NAMES_FR[suit]}</span>
@@ -692,6 +833,121 @@ export const PreferencesPage: React.FC<PreferencesPageProps> = ({
                   className="rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white px-4 py-2 text-sm font-bold shadow-xs transition cursor-pointer"
                 >
                   Choisir cette apparence
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Large Tabletop Preview Modal */}
+      {previewTableOption && (
+        <div
+          className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overscroll-contain touch-none"
+          onClick={() => setPreviewTableStyle(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="table-preview-title"
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90dvh] rounded-3xl bg-white border border-stone-200 shadow-2xl flex flex-col overflow-hidden touch-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-4 border-b border-stone-100">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h3
+                    id="table-preview-title"
+                    className="font-display text-xl sm:text-2xl font-bold text-stone-900"
+                  >
+                    {previewTableOption.title}
+                  </h3>
+                  {previewTableOption.isDefault && (
+                    <span className="rounded-full bg-stone-100 border border-stone-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-stone-600">
+                      Par défaut
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+                  {previewTableOption.subtitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewTableStyle(null)}
+                aria-label="Fermer l'aperçu"
+                className="w-9 h-9 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center shrink-0 transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body: Full-scale tabletop sample with active card deck */}
+            <div className="p-4 sm:p-6">
+              <div
+                className={`relative h-[320px] sm:h-[380px] rounded-[1.75rem] ${getTabletopSurfaceClass(previewTableOption.id)} overflow-hidden flex items-center justify-center`}
+              >
+                <TabletopDecor style={previewTableOption.id} />
+
+                {/* Sample 4-card trick using the player's currently active card appearance */}
+                <div className="relative z-10 w-56 h-56 flex items-center justify-center">
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2">
+                    <PlayingCard
+                      card={{ suit: 'FR', rank: '7', id: '7FR' }}
+                      size="sm"
+                      appearance={selected}
+                    />
+                  </div>
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2">
+                    <PlayingCard
+                      card={{ suit: 'EN', rank: '6', id: '6EN' }}
+                      size="sm"
+                      appearance={selected}
+                    />
+                  </div>
+                  <div className="absolute right-0 top-1/2 -translate-y-1/2">
+                    <PlayingCard
+                      card={{ suit: 'RU', rank: '5', id: '5RU' }}
+                      size="sm"
+                      appearance={selected}
+                    />
+                  </div>
+                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2">
+                    <PlayingCard
+                      card={{ suit: 'DE', rank: '0', id: '0DE' }}
+                      size="sm"
+                      appearance={selected}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3.5 border-t border-stone-100 bg-stone-50/70">
+              <button
+                type="button"
+                onClick={() => setPreviewTableStyle(null)}
+                className="rounded-xl bg-white hover:bg-stone-100 border border-stone-200 px-4 py-2 text-sm font-bold text-stone-700 transition cursor-pointer"
+              >
+                Fermer
+              </button>
+              {selectedTable === previewTableOption.id ? (
+                <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 border border-emerald-200 px-4 py-2 text-sm font-bold text-emerald-800">
+                  <Check className="w-4 h-4" />
+                  Table active
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={savingTable}
+                  onClick={async () => {
+                    await handleSelectTableStyle(previewTableOption.id);
+                    setPreviewTableStyle(null);
+                  }}
+                  className="rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white px-4 py-2 text-sm font-bold shadow-xs transition cursor-pointer"
+                >
+                  Choisir cette table
                 </button>
               )}
             </div>

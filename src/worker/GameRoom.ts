@@ -15,6 +15,7 @@ import {
   type GameMode,
   type GameStatus,
   normalizeCardAppearance,
+  normalizeTableStyle,
   PENALTY_CARD_ID,
   type PublicGameState,
   type QuestUnlockInfo,
@@ -27,6 +28,7 @@ import {
   type SpectatorInfo,
   type Suit,
   SUIT_NAMES_FR,
+  type TableStyle,
   TARGET_SCORE,
   TURN_TIMEOUT_MS,
   type TeamIndex,
@@ -70,6 +72,7 @@ interface InternalRoomState {
   status: GameStatus;
   isPrivate: boolean;
   appearance: CardAppearance;
+  tableStyle: TableStyle;
   hostUserId: string;
   hostUsername: string;
   hostDisconnectedSince?: number | null;
@@ -158,6 +161,7 @@ export class GameRoom extends DurableObject<Env> {
       if (!stored.mode) stored.mode = 'competitive';
       if (stored.isPrivate === undefined) stored.isPrivate = true;
       if (!stored.appearance) stored.appearance = 'classic';
+      if (!stored.tableStyle) stored.tableStyle = 'classic';
       if (stored.anonymizePlayers === undefined) {
         stored.anonymizePlayers = stored.mode === 'competitive';
       }
@@ -193,6 +197,7 @@ export class GameRoom extends DurableObject<Env> {
         hostUsername: string;
         hostElo?: number;
         appearance?: CardAppearance;
+        tableStyle?: TableStyle;
         partner?: {
           userId: string;
           username: string;
@@ -239,6 +244,7 @@ export class GameRoom extends DurableObject<Env> {
         mode: 'competitive',
         isPrivate: true,
         appearance: normalizeCardAppearance(body.appearance),
+        tableStyle: normalizeTableStyle(body.tableStyle),
         anonymizePlayers: false,
         status: 'waiting',
         hostUserId: body.hostUserId,
@@ -288,6 +294,7 @@ export class GameRoom extends DurableObject<Env> {
         hostUserId: string;
         hostUsername: string;
         appearance?: CardAppearance;
+        tableStyle?: TableStyle;
         premadeTeams?: [boolean, boolean];
         seats: Array<{
           seat: SeatIndex;
@@ -325,6 +332,7 @@ export class GameRoom extends DurableObject<Env> {
         mode: roomMode,
         isPrivate: true,
         appearance: normalizeCardAppearance(body.appearance),
+        tableStyle: normalizeTableStyle(body.tableStyle),
         anonymizePlayers: false,
         premadeTeams: body.premadeTeams ?? [false, false],
         status: 'waiting',
@@ -1710,6 +1718,7 @@ export class GameRoom extends DurableObject<Env> {
       hostDisconnectedSince: room.hostDisconnectedSince ?? null,
       isPrivate: room.isPrivate ?? true,
       appearance: room.appearance ?? 'classic',
+      tableStyle: room.tableStyle ?? 'classic',
       targetScore: TARGET_SCORE,
       seats: room.seats,
       spectators: this.getSpectators(),
