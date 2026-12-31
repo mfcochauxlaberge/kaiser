@@ -496,17 +496,23 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500" />
                 </span>
-                <span className="inline-flex items-center rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-                  Live
+                <span className="inline-flex items-center rounded-full bg-rose-100 text-rose-700 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                  En direct
                 </span>
                 <span className="text-sm font-bold text-stone-800 truncate">
                   {activeGames.length === 1
-                    ? '1 partie en cours en ce moment'
-                    : `${activeGames.length} parties en cours en ce moment`}
+                    ? '1 partie en cours'
+                    : `${activeGames.length} parties en cours`}
                 </span>
               </div>
 
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-200/80 px-3 py-1.5 text-xs font-bold text-stone-700 shrink-0">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shrink-0 transition ${
+                  liveExpanded
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    : 'bg-rose-600 text-white shadow-xs shadow-rose-300/60'
+                }`}
+              >
                 {liveExpanded ? 'Masquer' : 'Voir'}
                 <ChevronDown
                   className={`w-3.5 h-3.5 transition-transform duration-200 ${
