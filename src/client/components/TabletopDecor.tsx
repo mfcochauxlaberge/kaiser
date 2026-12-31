@@ -35,6 +35,11 @@ export const TABLE_STYLE_OPTIONS: TableStyleOption[] = [
     title: 'Clairière illustrée',
     subtitle: 'Vert forêt mat chaleureux, filet doré aux coins et rose des vents discrète.',
   },
+  {
+    id: 'hockey-retro',
+    title: 'Aréna rétro',
+    subtitle: "Glace bleu-ardoise vintage, bandes bois caramel et emblème feuille d'érable au centre.",
+  },
 ];
 
 export function getTabletopSurfaceClass(
@@ -51,6 +56,8 @@ export function getTabletopSurfaceClass(
       return `table-style-slate ${borderWidth} border-[#c88856]`;
     case 'forest':
       return `table-style-forest ${borderWidth} border-[#c79968]`;
+    case 'hockey-retro':
+      return `table-style-hockey-retro ${borderWidth} border-[#c5925d]`;
     case 'classic':
     default:
       return `friendly-table ${borderWidth} border-[#c9a982]`;
@@ -195,6 +202,31 @@ const ForestCornerFiligree: React.FC<{ className?: string }> = ({ className }) =
       strokeWidth="1.1"
     />
     <circle cx="8" cy="8" r="2.2" fill="#e5d3a7" fillOpacity="0.78" />
+  </svg>
+);
+
+const RetroFaceoffCircle: React.FC<{ className?: string }> = ({ className }) => (
+  <svg
+    viewBox="0 0 100 100"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    aria-hidden="true"
+  >
+    {/* Outer face-off ring */}
+    <circle cx="50" cy="50" r="38" stroke="#a7d2e8" strokeWidth="1.7" />
+    {/* Top & bottom hash marks */}
+    <line x1="44" y1="7" x2="44" y2="12.5" stroke="#a7d2e8" strokeWidth="1.7" strokeLinecap="round" />
+    <line x1="56" y1="7" x2="56" y2="12.5" stroke="#a7d2e8" strokeWidth="1.7" strokeLinecap="round" />
+    <line x1="44" y1="87.5" x2="44" y2="93" stroke="#a7d2e8" strokeWidth="1.7" strokeLinecap="round" />
+    <line x1="56" y1="87.5" x2="56" y2="93" stroke="#a7d2e8" strokeWidth="1.7" strokeLinecap="round" />
+    {/* Center face-off dot */}
+    <circle cx="50" cy="50" r="3.4" fill="#a7d2e8" fillOpacity="0.85" />
+    {/* 4 inner L-brackets */}
+    <path d="M36 45 H44 V38" stroke="#a7d2e8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M64 45 H56 V38" stroke="#a7d2e8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M36 55 H44 V62" stroke="#a7d2e8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M64 55 H56 V62" stroke="#a7d2e8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
@@ -418,6 +450,181 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
               strokeWidth="1.2"
               strokeOpacity="0.75"
             />
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
+  if (style === 'hockey-retro') {
+    const faceoffSize = compact ? 'w-7 h-7' : 'w-20 h-20 sm:w-32 sm:h-32 md:w-36 md:h-36';
+    const creaseSize = compact ? 'w-2.5 h-5' : 'w-6 h-12 sm:w-8 sm:h-16';
+    const dotSize = compact ? 'w-1 h-1' : 'w-2.5 h-2.5';
+
+    return (
+      <div
+        className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none"
+        aria-hidden="true"
+      >
+        {/* Subtle top-to-bottom vintage red center line */}
+        <div
+          className={`absolute top-0 bottom-0 left-1/2 -translate-x-1/2 bg-[#d86c6c]/45 ${
+            compact ? 'w-[1.5px]' : 'w-[3px]'
+          }`}
+        />
+
+        {/* Two icy sky-blue zone lines */}
+        <div
+          className={`absolute top-0 bottom-0 left-[33%] bg-[#9bcbe4]/50 ${
+            compact ? 'w-[1.5px]' : 'w-[3.5px]'
+          }`}
+        />
+        <div
+          className={`absolute top-0 bottom-0 right-[33%] bg-[#9bcbe4]/50 ${
+            compact ? 'w-[1.5px]' : 'w-[3.5px]'
+          }`}
+        />
+
+        {/* Left & right red goal lines */}
+        <div
+          className={`absolute top-0 bottom-0 left-[8.5%] bg-[#d86c6c]/40 ${
+            compact ? 'w-px' : 'w-[2px]'
+          }`}
+        />
+        <div
+          className={`absolute top-0 bottom-0 right-[8.5%] bg-[#d86c6c]/40 ${
+            compact ? 'w-px' : 'w-[2px]'
+          }`}
+        />
+
+        {/* Left & right goal creases */}
+        <svg
+          viewBox="0 0 28 60"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={`absolute left-[8.5%] top-1/2 -translate-y-1/2 ${creaseSize}`}
+        >
+          <path
+            d="M1 8 H10 C20 8 26 18 26 30 C26 42 20 52 10 52 H1 Z"
+            fill="#9fd0e8"
+            fillOpacity="0.42"
+            stroke="#d86c6c"
+            strokeWidth="2"
+            strokeOpacity="0.65"
+          />
+        </svg>
+        <svg
+          viewBox="0 0 28 60"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={`absolute right-[8.5%] top-1/2 -translate-y-1/2 -scale-x-100 ${creaseSize}`}
+        >
+          <path
+            d="M1 8 H10 C20 8 26 18 26 30 C26 42 20 52 10 52 H1 Z"
+            fill="#9fd0e8"
+            fillOpacity="0.42"
+            stroke="#d86c6c"
+            strokeWidth="2"
+            strokeOpacity="0.65"
+          />
+        </svg>
+
+        {/* 4 End-zone face-off circles */}
+        <RetroFaceoffCircle
+          className={`absolute top-[11%] left-[12.5%] opacity-50 ${faceoffSize} ${
+            compact ? '' : 'hidden sm:block'
+          }`}
+        />
+        <RetroFaceoffCircle
+          className={`absolute bottom-[11%] left-[12.5%] opacity-50 ${faceoffSize} ${
+            compact ? '' : 'hidden sm:block'
+          }`}
+        />
+        <RetroFaceoffCircle
+          className={`absolute top-[11%] right-[12.5%] opacity-50 ${faceoffSize} ${
+            compact ? '' : 'hidden sm:block'
+          }`}
+        />
+        <RetroFaceoffCircle
+          className={`absolute bottom-[11%] right-[12.5%] opacity-50 ${faceoffSize} ${
+            compact ? '' : 'hidden sm:block'
+          }`}
+        />
+
+        {/* 4 Neutral-zone face-off dots */}
+        <div
+          className={`absolute top-[25%] left-[37.5%] rounded-full bg-[#d86c6c]/60 ${dotSize}`}
+        />
+        <div
+          className={`absolute bottom-[25%] left-[37.5%] rounded-full bg-[#d86c6c]/60 ${dotSize}`}
+        />
+        <div
+          className={`absolute top-[25%] right-[37.5%] rounded-full bg-[#d86c6c]/60 ${dotSize}`}
+        />
+        <div
+          className={`absolute bottom-[25%] right-[37.5%] rounded-full bg-[#d86c6c]/60 ${dotSize}`}
+        />
+
+        {/* Center face-off circle + vintage maple leaf KAISER emblem */}
+        <div className="absolute inset-0 flex items-center justify-center">
+          <svg
+            viewBox="0 0 240 240"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className={
+              compact
+                ? 'w-[46%] max-w-[68px] h-auto'
+                : 'w-[54%] max-w-[270px] h-auto'
+            }
+          >
+            {/* Subtle ice disc fill so center red line softens inside emblem */}
+            <circle cx="120" cy="120" r="96" fill="#527a90" fillOpacity="0.45" />
+            {/* Center crimson face-off circle */}
+            <circle
+              cx="120"
+              cy="120"
+              r="96"
+              stroke="#d86c6c"
+              strokeWidth="2.8"
+              strokeOpacity="0.65"
+            />
+            <circle
+              cx="120"
+              cy="120"
+              r="86"
+              stroke="#b7d9eb"
+              strokeWidth="1"
+              strokeOpacity="0.28"
+            />
+            {/* Stylized vintage maple leaf silhouette */}
+            <path
+              d="M120 44 L131 74 L145 67 L139 95 L164 82 L159 97 L179 98 L161 118 L168 128 L136 136 L138 151 L124 146 L124 184 L116 184 L116 146 L102 151 L104 136 L72 128 L79 118 L61 98 L81 97 L76 82 L101 95 L95 67 L109 74 Z"
+              fill="#dcecf4"
+              fillOpacity="0.2"
+              stroke="#dcecf4"
+              strokeWidth="1.6"
+              strokeOpacity="0.34"
+              strokeLinejoin="round"
+            />
+            {!compact && (
+              <text
+                x="120"
+                y="129"
+                textAnchor="middle"
+                fill="#edf5f9"
+                fillOpacity="0.44"
+                stroke="#39586b"
+                strokeWidth="2.5"
+                strokeOpacity="0.35"
+                paintOrder="stroke"
+                fontFamily="Fraunces, Georgia, serif"
+                fontWeight="800"
+                fontSize="28"
+                letterSpacing="3"
+              >
+                KAISER
+              </text>
+            )}
           </svg>
         </div>
       </div>

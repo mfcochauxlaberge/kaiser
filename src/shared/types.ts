@@ -44,13 +44,14 @@ export function normalizeCardAppearance(value: unknown): CardAppearance {
   return 'classic';
 }
 
-export type TableStyle = 'classic' | 'teal' | 'watercolor' | 'slate' | 'forest';
+export type TableStyle = 'classic' | 'teal' | 'watercolor' | 'slate' | 'forest' | 'hockey-retro';
 
 export function normalizeTableStyle(value: unknown): TableStyle {
   if (value === 'teal') return 'teal';
   if (value === 'watercolor') return 'watercolor';
   if (value === 'slate') return 'slate';
   if (value === 'forest') return 'forest';
+  if (value === 'hockey-retro') return 'hockey-retro';
   return 'classic';
 }
 
