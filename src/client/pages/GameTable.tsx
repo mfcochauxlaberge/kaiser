@@ -1614,14 +1614,16 @@ export const GameTable: React.FC<GameTableProps> = ({
       {/* Main Layout: Cozy Tabletop + Right Sidebar (Pointages & Levées) */}
       <div className="flex-1 max-w-[1600px] w-full mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-4">
         <div className="flex flex-col gap-2.5 min-w-0">
-          {/* Friendly Tabletop Container — scales cleanly with window size while keeping East/West & center cards stationary */}
-          <div
-            className={`kaiser-tabletop relative h-[clamp(580px,calc(100dvh-135px),680px)] sm:h-[clamp(660px,calc(100dvh-135px),920px)] rounded-[2rem] ${getTabletopSurfaceClass(state.tableStyle)} px-1.5 py-2.5 sm:p-4 flex flex-col overflow-hidden`}
-          >
-            <TabletopDecor style={state.tableStyle} />
-            {/* Floating Emojis Layer — starts near sender's name & drifts toward the center while fading out */}
-            {floatingEmojis.length > 0 && (
-              <div className="absolute inset-0 pointer-events-none z-40 overflow-hidden">
+          {/* Stage Container: Symmetric Tabletop + Player's Hand directly below so played cards sit dead-center on the table */}
+          <div className="kaiser-stage relative h-[clamp(580px,calc(100dvh-135px),680px)] sm:h-[clamp(660px,calc(100dvh-135px),920px)] flex flex-col gap-2 sm:gap-2.5">
+            {/* Friendly Tabletop — equal top & bottom badge slots so center trick cards align with the geometric center of the table */}
+            <div
+              className={`relative flex-1 min-h-0 rounded-[2rem] ${getTabletopSurfaceClass(state.tableStyle)} px-1.5 py-2 sm:px-4 sm:py-3 flex flex-col`}
+            >
+              <TabletopDecor style={state.tableStyle} />
+              {/* Floating Emojis Layer — starts near sender's name & drifts toward the center while fading out */}
+              {floatingEmojis.length > 0 && (
+                <div className="absolute inset-0 rounded-[calc(2rem-6px)] pointer-events-none z-40 overflow-hidden">
                 {floatingEmojis.map((item) => {
                   if (item.seat === bottomSeat) {
                     return (
@@ -1668,8 +1670,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                 })}
               </div>
             )}
-          {/* FIXED TOP SLOT (Action toast + Top player) */}
-          <div className="h-[74px] sm:h-[82px] shrink-0 flex flex-col items-center justify-start gap-1.5 z-10">
+          {/* FIXED TOP SLOT (Action toast + Top player — matches bottom slot height for exact vertical symmetry) */}
+          <div className="h-[64px] sm:h-[70px] shrink-0 flex flex-col items-center justify-start gap-1 z-10">
             <div className="h-6 flex items-center justify-center max-w-[92%]">
               {state.lastActionText && (
                 <div className="rounded-full bg-white/85 backdrop-blur-sm border border-stone-200/90 px-3.5 py-0.5 text-[11px] sm:text-xs font-semibold text-stone-700 truncate shadow-xs">
@@ -1677,8 +1679,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                 </div>
               )}
             </div>
-            <div className="h-10 flex items-center justify-center w-full">
-              {renderHorizontalPlayerBadge(topSeat)}
+            <div className="h-9 flex items-center justify-center w-full">
+              {renderHorizontalPlayerBadge(topSeat, true)}
             </div>
           </div>
 
@@ -2008,162 +2010,155 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           </div>
 
-          {/* FIXED BOTTOM SLOT (Turn prompt + Fanned hand + Bottom player badge — scales proportionally with tabletop) */}
-          <div
-            style={
-              state.isSpectator
-                ? undefined
-                : { height: 'calc(var(--fan-h) + 86px)' }
-            }
-            className={`${
-              state.isSpectator ? 'h-11' : ''
-            } shrink-0 flex flex-col items-center justify-end gap-1.5 z-10`}
-          >
-            {!state.isSpectator && (
-              <>
-                {/* Fixed-height turn guidance slot */}
-                <div className="h-7 flex items-center justify-center">
-                  {isMyTurn && state.phase === 'playing' ? (
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 text-white px-3.5 py-1 text-xs font-bold shadow-md">
-                      {state.canClaimAll ? (
-                        <span>À vous ! Appuyez sur « Tout manger »</span>
-                      ) : isFirstCardDefiningTrump ? (
-                        <span>À vous ! Votre 1re carte définit l&apos;atout</span>
-                      ) : state.leadSuit ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          À vous ! Fournissez
-                          <span className="inline-flex items-center gap-1 bg-white/95 px-2 py-0.5 rounded-full" style={{ color: SUIT_COLORS[state.leadSuit].main }}>
-                            <SuitEmblem
-                              suit={state.leadSuit}
-                              appearance={state.appearance}
-                              className="w-3.5 h-3.5"
-                            />
-                            {SUIT_NAMES_FR[state.leadSuit]}
-                          </span>
-                        </span>
-                      ) : (
-                        <span>À vous ! Entamez la levée</span>
-                      )}
-                    </div>
-                  ) : preselectedCardId && canPreselectNow ? (
-                    <button
-                      type="button"
-                      onClick={() => setPreselectedCardId(null)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 hover:bg-sky-500 text-white px-3 py-1 text-[11px] font-bold shadow-sm transition cursor-pointer"
-                    >
-                      <span>Carte pré-sélectionnée · Cliquer pour annuler</span>
-                      <X className="w-3 h-3" />
-                    </button>
-                  ) : null}
+          {/* FIXED BOTTOM SLOT (Turn prompt + Bottom player badge — exact same height as top slot so center stays symmetrical) */}
+          <div className="h-[64px] sm:h-[70px] shrink-0 flex flex-col items-center justify-end gap-1 z-10">
+            {/* Fixed-height turn guidance slot */}
+            <div className="h-6 flex items-center justify-center max-w-[94%]">
+              {!state.isSpectator && isMyTurn && state.phase === 'playing' ? (
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 text-white px-3 py-0.5 text-[11px] sm:text-xs font-bold shadow-md">
+                  {state.canClaimAll ? (
+                    <span>À vous ! Appuyez sur « Tout manger »</span>
+                  ) : isFirstCardDefiningTrump ? (
+                    <span>À vous ! Votre 1re carte définit l&apos;atout</span>
+                  ) : state.leadSuit ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      À vous ! Fournissez
+                      <span
+                        className="inline-flex items-center gap-1 bg-white/95 px-2 py-0.5 rounded-full"
+                        style={{ color: SUIT_COLORS[state.leadSuit].main }}
+                      >
+                        <SuitEmblem
+                          suit={state.leadSuit}
+                          appearance={state.appearance}
+                          className="w-3.5 h-3.5"
+                        />
+                        {SUIT_NAMES_FR[state.leadSuit]}
+                      </span>
+                    </span>
+                  ) : (
+                    <span>À vous ! Entamez la levée</span>
+                  )}
                 </div>
-
-                {/* Proportional fanned hand slot directly ON the tabletop */}
-                <div
-                  style={{ height: 'calc(var(--fan-h) + 18px)' }}
-                  className="flex items-end justify-center pb-1.5 px-2 max-w-full overflow-visible"
+              ) : !state.isSpectator && preselectedCardId && canPreselectNow ? (
+                <button
+                  type="button"
+                  onClick={() => setPreselectedCardId(null)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 hover:bg-sky-500 text-white px-3 py-0.5 text-[11px] font-bold shadow-sm transition cursor-pointer"
                 >
-                  {visibleHand.map((card, idx) => {
-                      const total = visibleHand.length;
-                      const mid = (total - 1) / 2;
-                      const offset = idx - mid;
-                      const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
-                      const arcY = Math.round(offset * offset * 1.8);
-
-                      const isLegal = canPlayNow && legalSet.has(card.id);
-                      const isPreselectable = canPreselectNow && preselectLegalSet.has(card.id);
-                      const isPreselected = isPreselectable && preselectedCardId === card.id;
-                      const isForbidden =
-                        (canPlayNow && !isLegal) || (canPreselectNow && !isPreselectable);
-                      const isInteractive = isLegal || isPreselectable;
-                      const isFocused = focusedCardId === card.id;
-
-                      const liftY = isFocused ? arcY - 22 : isPreselected ? arcY - 18 : arcY;
-                      const zIdx = isFocused ? 45 : isPreselected ? 35 : idx + 1;
-
-                      return (
-                        <div
-                          key={card.id}
-                          ref={(el) => {
-                            if (el) handCardRefs.current.set(card.id, el);
-                            else handCardRefs.current.delete(card.id);
-                          }}
-                          style={{
-                            transform: `translateY(${liftY}px) rotate(${angleDeg}deg)`,
-                            transformOrigin: 'bottom center',
-                            marginLeft: idx === 0 ? 0 : 'var(--fan-overlap)',
-                            zIndex: zIdx,
-                          }}
-                          className={`relative transition-transform duration-150 ${
-                            isInteractive && !isPreselected && !isFocused
-                              ? 'hover:-translate-y-5 hover:z-40'
-                              : ''
-                          }`}
-                        >
-                          {isPreselected ? (
-                            <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-sky-600 text-white text-[9px] font-extrabold px-1.5 py-0.5 shadow-sm whitespace-nowrap">
-                              Prévue
-                            </span>
-                          ) : isFocused ? (
-                            <span
-                              className={`pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 rounded-full text-white text-[9px] font-extrabold px-1.5 py-0.5 shadow-sm whitespace-nowrap ${
-                                isInteractive ? 'bg-amber-500' : 'bg-stone-500/90'
-                              }`}
-                            >
-                              {isInteractive
-                                ? inputMode === 'gamepad'
-                                  ? 'A'
-                                  : 'Espace'
-                                : '▼'}
-                            </span>
-                          ) : null}
-                          <PlayingCard
-                            card={card}
-                            size="fan"
-                            playable={isInteractive}
-                            disabled={isForbidden}
-                            appearance={state.appearance}
-                            isTrump={state.trumpSuit === card.suit}
-                            className={
-                              isFocused
-                                ? 'ring-[3px] ring-amber-400 shadow-xl shadow-amber-400/50'
-                                : isPreselected
-                                  ? 'ring-2 ring-sky-500 shadow-lg shadow-sky-400/40'
-                                  : ''
-                            }
-                            onClick={
-                              isLegal
-                                ? () => {
-                                    setInputMode('pointer');
-                                    setFocusedCardId(null);
-                                    handlePlayCard(card, angleDeg);
-                                  }
-                                : isPreselectable
-                                  ? () => {
-                                      setInputMode('pointer');
-                                      setFocusedCardId(null);
-                                      setPreselectedCardId((cur) =>
-                                        cur === card.id ? null : card.id
-                                      );
-                                    }
-                                  : undefined
-                            }
-                          />
-                        </div>
-                      );
-                    })}
-                </div>
-              </>
-            )}
+                  <span>Carte pré-sélectionnée · Cliquer pour annuler</span>
+                  <X className="w-3 h-3" />
+                </button>
+              ) : null}
+            </div>
 
             {/* Fixed-height bottom player badge */}
             <div className="h-9 flex items-center justify-center w-full">
               {renderHorizontalPlayerBadge(bottomSeat, true)}
             </div>
           </div>
+            </div>
 
-          {/* FULL-TABLETOP ROUND END OVERLAY (never clipped on mobile or desktop!) */}
+            {/* Player's Fanned Hand — positioned cleanly below the tabletop so the table & center circle remain unobstructed */}
+            {!state.isSpectator && (
+              <div
+                style={{ height: 'calc(var(--fan-h) + 18px)' }}
+                className="shrink-0 flex items-end justify-center pb-1 px-2 max-w-full overflow-visible z-20"
+              >
+                {visibleHand.map((card, idx) => {
+                  const total = visibleHand.length;
+                  const mid = (total - 1) / 2;
+                  const offset = idx - mid;
+                  const angleDeg = offset * (total > 6 ? 3.5 : 4.5);
+                  const arcY = Math.round(offset * offset * 1.8);
+
+                  const isLegal = canPlayNow && legalSet.has(card.id);
+                  const isPreselectable = canPreselectNow && preselectLegalSet.has(card.id);
+                  const isPreselected = isPreselectable && preselectedCardId === card.id;
+                  const isForbidden =
+                    (canPlayNow && !isLegal) || (canPreselectNow && !isPreselectable);
+                  const isInteractive = isLegal || isPreselectable;
+                  const isFocused = focusedCardId === card.id;
+
+                  const liftY = isFocused ? arcY - 22 : isPreselected ? arcY - 18 : arcY;
+                  const zIdx = isFocused ? 45 : isPreselected ? 35 : idx + 1;
+
+                  return (
+                    <div
+                      key={card.id}
+                      ref={(el) => {
+                        if (el) handCardRefs.current.set(card.id, el);
+                        else handCardRefs.current.delete(card.id);
+                      }}
+                      style={{
+                        transform: `translateY(${liftY}px) rotate(${angleDeg}deg)`,
+                        transformOrigin: 'bottom center',
+                        marginLeft: idx === 0 ? 0 : 'var(--fan-overlap)',
+                        zIndex: zIdx,
+                      }}
+                      className={`relative transition-transform duration-150 ${
+                        isInteractive && !isPreselected && !isFocused
+                          ? 'hover:-translate-y-5 hover:z-40'
+                          : ''
+                      }`}
+                    >
+                      {isPreselected ? (
+                        <span className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 rounded-full bg-sky-600 text-white text-[9px] font-extrabold px-1.5 py-0.5 shadow-sm whitespace-nowrap">
+                          Prévue
+                        </span>
+                      ) : isFocused ? (
+                        <span
+                          className={`pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 rounded-full text-white text-[9px] font-extrabold px-1.5 py-0.5 shadow-sm whitespace-nowrap ${
+                            isInteractive ? 'bg-amber-500' : 'bg-stone-500/90'
+                          }`}
+                        >
+                          {isInteractive
+                            ? inputMode === 'gamepad'
+                              ? 'A'
+                              : 'Espace'
+                            : '▼'}
+                        </span>
+                      ) : null}
+                      <PlayingCard
+                        card={card}
+                        size="fan"
+                        playable={isInteractive}
+                        disabled={isForbidden}
+                        appearance={state.appearance}
+                        isTrump={state.trumpSuit === card.suit}
+                        className={
+                          isFocused
+                            ? 'ring-[3px] ring-amber-400 shadow-xl shadow-amber-400/50'
+                            : isPreselected
+                              ? 'ring-2 ring-sky-500 shadow-lg shadow-sky-400/40'
+                              : ''
+                        }
+                        onClick={
+                          isLegal
+                            ? () => {
+                                setInputMode('pointer');
+                                setFocusedCardId(null);
+                                handlePlayCard(card, angleDeg);
+                              }
+                            : isPreselectable
+                              ? () => {
+                                  setInputMode('pointer');
+                                  setFocusedCardId(null);
+                                  setPreselectedCardId((cur) =>
+                                    cur === card.id ? null : card.id
+                                  );
+                                }
+                              : undefined
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+          {/* FULL-STAGE ROUND END OVERLAY (never clipped on mobile or desktop!) */}
           {state.phase === 'round_end' && latestRound && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-[1px]">
+            <div className="absolute inset-0 z-30 rounded-[2rem] flex items-center justify-center p-4 bg-stone-900/20 backdrop-blur-[1px]">
               <div className="w-full max-w-sm max-h-full overflow-y-auto rounded-3xl bg-white/95 backdrop-blur-md border border-teal-300 p-5 shadow-2xl text-center">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-100 text-teal-800 px-3 py-1 text-xs font-bold mb-2">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -2257,9 +2252,9 @@ export const GameTable: React.FC<GameTableProps> = ({
             </div>
           )}
 
-          {/* FULL-TABLETOP GAME OVER MODAL (reveals real names + Elo deltas cleanly!) */}
+          {/* FULL-STAGE GAME OVER MODAL (reveals real names + Elo deltas cleanly!) */}
           {state.phase === 'game_over' && state.winningTeam !== null && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-stone-900/25 backdrop-blur-[1px]">
+            <div className="absolute inset-0 z-30 rounded-[2rem] flex items-center justify-center p-4 bg-stone-900/25 backdrop-blur-[1px]">
               <div className="w-full max-w-sm max-h-full overflow-y-auto rounded-3xl bg-white/95 backdrop-blur-md border border-amber-300 p-5 sm:p-6 shadow-2xl text-center">
                 <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-600 mb-2.5">
                   <Trophy className="w-7 h-7" />

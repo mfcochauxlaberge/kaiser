@@ -238,10 +238,12 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
     return null;
   }
 
+  const clipRadius = compact ? 'rounded-[9px]' : 'rounded-[calc(2rem-6px)]';
+
   if (style === 'teal') {
     return (
       <div
-        className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none"
+        className={`absolute inset-0 ${clipRadius} pointer-events-none z-0 overflow-hidden select-none`}
         aria-hidden="true"
       >
         {/* Crisp cream inner hairline frame */}
@@ -259,8 +261,8 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
             xmlns="http://www.w3.org/2000/svg"
             className={
               compact
-                ? 'w-[72%] max-w-[92px] h-auto opacity-70'
-                : 'w-[68%] max-w-[360px] h-auto opacity-55'
+                ? 'w-[72%] max-w-[92px] max-h-[82%] aspect-square opacity-70'
+                : 'w-[68%] max-w-[350px] max-h-[72%] aspect-square opacity-55'
             }
           >
             <circle cx="130" cy="130" r="100" stroke="#ebe0cc" strokeWidth="1.5" />
@@ -280,7 +282,7 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
 
     return (
       <div
-        className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none"
+        className={`absolute inset-0 ${clipRadius} pointer-events-none z-0 overflow-hidden select-none`}
         aria-hidden="true"
       >
         {/* Subtle watercolor ink inner margin */}
@@ -312,8 +314,8 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
             xmlns="http://www.w3.org/2000/svg"
             className={
               compact
-                ? 'w-[76%] max-w-[98px] h-auto opacity-65'
-                : 'w-[72%] max-w-[390px] h-auto opacity-50'
+                ? 'w-[76%] max-w-[98px] max-h-[84%] aspect-square opacity-65'
+                : 'w-[72%] max-w-[370px] max-h-[76%] aspect-square opacity-50'
             }
           >
             <circle
@@ -378,7 +380,7 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
 
     return (
       <div
-        className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none"
+        className={`absolute inset-0 ${clipRadius} pointer-events-none z-0 overflow-hidden select-none`}
         aria-hidden="true"
       >
         {/* Geometric framed edges + notched corners */}
@@ -425,8 +427,8 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
             xmlns="http://www.w3.org/2000/svg"
             className={
               compact
-                ? 'w-[66%] max-w-[88px] h-auto opacity-75'
-                : 'w-[62%] max-w-[330px] h-auto opacity-55'
+                ? 'w-[66%] max-w-[88px] max-h-[80%] aspect-square opacity-75'
+                : 'w-[62%] max-w-[320px] max-h-[70%] aspect-square opacity-55'
             }
           >
             <circle cx="130" cy="130" r="96" stroke="#e7d3b3" strokeWidth="1.5" />
@@ -463,7 +465,7 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
 
     return (
       <div
-        className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none"
+        className={`absolute inset-0 ${clipRadius} pointer-events-none z-0 overflow-hidden select-none`}
         aria-hidden="true"
       >
         {/* Subtle top-to-bottom vintage red center line */}
@@ -573,8 +575,8 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
             xmlns="http://www.w3.org/2000/svg"
             className={
               compact
-                ? 'w-[46%] max-w-[68px] h-auto'
-                : 'w-[54%] max-w-[270px] h-auto'
+                ? 'w-[46%] max-w-[68px] max-h-[76%] aspect-square'
+                : 'w-[54%] max-w-[270px] max-h-[64%] aspect-square'
             }
           >
             {/* Subtle ice disc fill so center red line softens inside emblem */}
@@ -637,7 +639,7 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
 
   return (
     <div
-      className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none"
+      className={`absolute inset-0 ${clipRadius} pointer-events-none z-0 overflow-hidden select-none`}
       aria-hidden="true"
     >
       {/* Double pale-gold corner filigree frame (1px = 1 viewBox unit at 72px) */}
@@ -684,8 +686,8 @@ export const TabletopDecor: React.FC<TabletopDecorProps> = ({
           xmlns="http://www.w3.org/2000/svg"
           className={
             compact
-              ? 'w-[70%] max-w-[92px] h-auto opacity-30'
-              : 'w-[62%] max-w-[330px] h-auto opacity-22'
+              ? 'w-[70%] max-w-[92px] max-h-[82%] aspect-square opacity-30'
+              : 'w-[62%] max-w-[320px] max-h-[70%] aspect-square opacity-22'
           }
         >
           <circle cx="130" cy="130" r="88" stroke="#e5d3a7" strokeWidth="1.6" />
