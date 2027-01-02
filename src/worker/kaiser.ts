@@ -96,7 +96,11 @@ function randomUint32(): number {
   return arr[0];
 }
 
-function pickRandomFromTopOrBottom4(hand: Card[], pickStrongest: boolean): Card {
+function pickRandomFromTopOrBottom(
+  hand: Card[],
+  pickStrongest: boolean,
+  count: number
+): Card {
   // Pure rank power (7 strongest -> 0 weakest, all bonhommes = 0), breaking rank ties uniformly at random
   const ranked = hand.map((card) => ({ card, tie: randomUint32() }));
   ranked.sort((a, b) => {
@@ -105,15 +109,15 @@ function pickRandomFromTopOrBottom4(hand: Card[], pickStrongest: boolean): Card 
       : RANK_POWER[a.card.rank] - RANK_POWER[b.card.rank];
     return diff !== 0 ? diff : a.tie - b.tie;
   });
-  const poolSize = Math.min(4, ranked.length);
+  const poolSize = Math.min(count, ranked.length);
   return ranked[randomUint32() % poolSize].card;
 }
 
 /**
  * Slightly favors the human team (`advantagedTeam`) when facing a 2-AI team:
  * For each paired opponent (North/2 <-> West/1, South/0 <-> East/3), swaps
- * 1 random card from the AI player's 4 strongest cards with 1 random card from
- * the paired human-team player's 4 weakest cards.
+ * 1 random card from the AI player's 5 strongest cards with 1 random card from
+ * the paired human-team player's 5 weakest cards.
  */
 export function applyHumanTeamDealAdvantage(
   hands: [Card[], Card[], Card[], Card[]],
@@ -143,8 +147,8 @@ export function applyHumanTeamDealAdvantage(
     const disHand = next[disSeat];
     if (advHand.length === 0 || disHand.length === 0) continue;
 
-    const strongFromDis = pickRandomFromTopOrBottom4(disHand, true);
-    const weakFromAdv = pickRandomFromTopOrBottom4(advHand, false);
+    const strongFromDis = pickRandomFromTopOrBottom(disHand, true, 5);
+    const weakFromAdv = pickRandomFromTopOrBottom(advHand, false, 5);
 
     next[advSeat] = sortHand(
       advHand.map((c) => (c.id === weakFromAdv.id ? strongFromDis : c))
