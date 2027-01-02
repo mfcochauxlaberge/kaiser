@@ -1912,8 +1912,10 @@ export const GameTable: React.FC<GameTableProps> = ({
               {/* "Tout manger" button — available even before it's your turn! Mandatory once it IS your turn. */}
               {state.phase === 'playing' && state.canClaimAll && (
                 <div className="z-20 flex flex-col items-center gap-2 rounded-3xl bg-white/95 backdrop-blur-md border-2 border-amber-400 px-5 py-4 shadow-2xl text-center">
-                  <div className="text-xs font-bold text-amber-900">
-                    Vous remportez automatiquement toutes les levées restantes !
+                  <div className="text-xs font-bold text-amber-900 leading-snug">
+                    Vous remportez automatiquement
+                    <br />
+                    toutes les levées restantes&nbsp;!
                   </div>
                   <button
                     type="button"
