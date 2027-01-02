@@ -28,10 +28,12 @@ import {
   getRankForElo,
 } from '../../shared/ranks';
 import {
+  BONUS_CARD_ID,
   type Card,
   type ClientMessage,
   type CompletedTrick,
   GAME_EMOJIS,
+  PENALTY_CARD_ID,
   type PublicGameState,
   type SeatIndex,
   SUIT_COLORS,
@@ -1864,7 +1866,16 @@ export const GameTable: React.FC<GameTableProps> = ({
                         },
                       ] as const
                     ).map(({ seat, offsetStyle, horizontal }) => {
-                      const seatCards = state.claimedPile.filter((c) => c.seat === seat);
+                      const getClaimCardOrder = (cardId: string) => {
+                        if (cardId === BONUS_CARD_ID) return 2;
+                        if (cardId === PENALTY_CARD_ID) return 1;
+                        return 0;
+                      };
+                      const seatCards = state.claimedPile
+                        .filter((c) => c.seat === seat)
+                        .sort(
+                          (a, b) => getClaimCardOrder(a.card.id) - getClaimCardOrder(b.card.id)
+                        );
                       if (seatCards.length === 0) return null;
                       const isDominant = state.claimedBySeat === seat;
                       const mid = (seatCards.length - 1) / 2;
@@ -1873,26 +1884,44 @@ export const GameTable: React.FC<GameTableProps> = ({
                         <div
                           key={seat}
                           className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
-                          style={{ ...offsetStyle, zIndex: isDominant ? 30 : 20 }}
+                          style={{ ...offsetStyle, zIndex: isDominant ? 35 : 20 }}
                         >
                           <div className="relative flex items-center justify-center">
                             {seatCards.map((item, idx) => {
                               const spread = idx - mid;
-                              const baseX = horizontal ? spread * 24 : spread * 14;
-                              const baseY = horizontal ? Math.abs(spread) * 2 : spread * 14;
+                              const stepX = isDominant
+                                ? horizontal
+                                  ? 28
+                                  : 16
+                                : horizontal
+                                  ? 24
+                                  : 14;
+                              const stepY = isDominant
+                                ? horizontal
+                                  ? 2
+                                  : 16
+                                : horizontal
+                                  ? 2
+                                  : 14;
+                              const baseX = spread * stepX;
+                              const baseY = horizontal ? Math.abs(spread) * stepY : spread * stepY;
+                              const isSpecialBonhomme =
+                                item.card.id === BONUS_CARD_ID || item.card.id === PENALTY_CARD_ID;
                               return (
                                 <div
                                   key={`${item.card.id}-${idx}`}
-                                  className="absolute"
+                                  className={`absolute ${
+                                    !isDominant && !isSpecialBonhomme ? 'opacity-85' : ''
+                                  }`}
                                   style={{
                                     transform: `translate(${Math.round(baseX + item.offsetX)}px, ${Math.round(baseY + item.offsetY)}px) rotate(${item.rotation}deg)`,
-                                    zIndex: idx + 1,
+                                    zIndex: isSpecialBonhomme ? 20 + idx : idx + 1,
                                   }}
                                 >
                                   <div className="animate-card-in">
                                     <PlayingCard
                                       card={item.card}
-                                      size="claim"
+                                      size={isDominant ? 'trick' : 'claim'}
                                       highlighted={isDominant}
                                       appearance={state.appearance}
                                       isTrump={state.trumpSuit === item.card.suit}
