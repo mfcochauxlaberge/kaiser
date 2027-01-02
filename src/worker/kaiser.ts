@@ -90,6 +90,73 @@ export function dealHands(): [Card[], Card[], Card[], Card[]] {
   ];
 }
 
+function randomUint32(): number {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return arr[0];
+}
+
+function pickRandomFromTopOrBottom4(hand: Card[], pickStrongest: boolean): Card {
+  // Pure rank power (7 strongest -> 0 weakest, all bonhommes = 0), breaking rank ties uniformly at random
+  const ranked = hand.map((card) => ({ card, tie: randomUint32() }));
+  ranked.sort((a, b) => {
+    const diff = pickStrongest
+      ? RANK_POWER[b.card.rank] - RANK_POWER[a.card.rank]
+      : RANK_POWER[a.card.rank] - RANK_POWER[b.card.rank];
+    return diff !== 0 ? diff : a.tie - b.tie;
+  });
+  const poolSize = Math.min(4, ranked.length);
+  return ranked[randomUint32() % poolSize].card;
+}
+
+/**
+ * Slightly favors the human team (`advantagedTeam`) when facing a 2-AI team:
+ * For each paired opponent (North/2 <-> West/1, South/0 <-> East/3), swaps
+ * 1 random card from the AI player's 4 strongest cards with 1 random card from
+ * the paired human-team player's 4 weakest cards.
+ */
+export function applyHumanTeamDealAdvantage(
+  hands: [Card[], Card[], Card[], Card[]],
+  advantagedTeam: TeamIndex
+): [Card[], Card[], Card[], Card[]] {
+  const next: [Card[], Card[], Card[], Card[]] = [
+    [...hands[0]],
+    [...hands[1]],
+    [...hands[2]],
+    [...hands[3]],
+  ];
+
+  // Pairs: North (2) <-> West (1), South (0) <-> East (3)
+  const pairs: Array<[SeatIndex, SeatIndex]> =
+    advantagedTeam === 0
+      ? [
+          [2, 1],
+          [0, 3],
+        ]
+      : [
+          [1, 2],
+          [3, 0],
+        ];
+
+  for (const [advSeat, disSeat] of pairs) {
+    const advHand = next[advSeat];
+    const disHand = next[disSeat];
+    if (advHand.length === 0 || disHand.length === 0) continue;
+
+    const strongFromDis = pickRandomFromTopOrBottom4(disHand, true);
+    const weakFromAdv = pickRandomFromTopOrBottom4(advHand, false);
+
+    next[advSeat] = sortHand(
+      advHand.map((c) => (c.id === weakFromAdv.id ? strongFromDis : c))
+    );
+    next[disSeat] = sortHand(
+      disHand.map((c) => (c.id === strongFromDis.id ? weakFromAdv : c))
+    );
+  }
+
+  return next;
+}
+
 export function bidStrength(amount: number, noTrump: boolean): number {
   return amount * 2 + (noTrump ? 1 : 0);
 }

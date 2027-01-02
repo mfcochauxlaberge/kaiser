@@ -38,6 +38,7 @@ import { canSeatClaimAllPublic } from './claimAll';
 import { computeTeamEloUpdates, DEFAULT_ELO, type EloSeatInput } from './elo';
 import type { Env } from './env';
 import {
+  applyHumanTeamDealAdvantage,
   computeRoundSummary,
   dealHands,
   evaluateTrickWinner,
@@ -1214,6 +1215,11 @@ export class GameRoom extends DurableObject<Env> {
     room.roundNumber += 1;
     room.dealerSeat = nextSeat(room.dealerSeat);
     room.hands = dealHands();
+    const team0HasHuman = !room.seats[0].isBot || !room.seats[2].isBot;
+    const team1HasHuman = !room.seats[1].isBot || !room.seats[3].isBot;
+    if (team0HasHuman !== team1HasHuman) {
+      room.hands = applyHumanTeamDealAdvantage(room.hands, team0HasHuman ? 0 : 1);
+    }
     room.bids = [];
     room.highestBid = null;
     room.trumpSuit = null;
