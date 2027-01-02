@@ -34,6 +34,7 @@ import {
   type TeamIndex,
   type TrickCard,
 } from '../shared/types';
+import { canSeatClaimAllPublic } from './claimAll';
 import { computeTeamEloUpdates, DEFAULT_ELO, type EloSeatInput } from './elo';
 import type { Env } from './env';
 import {
@@ -1170,7 +1171,10 @@ export class GameRoom extends DurableObject<Env> {
         return;
       }
       if (this.canSeatClaimAll(mySeat)) {
-        this.sendError(ws, 'Vous avez tous les atouts restants : appuyez sur « Tout manger » !');
+        this.sendError(
+          ws,
+          'Vous remportez automatiquement toutes les levées restantes : appuyez sur « Tout manger » !'
+        );
         return;
       }
       const legalIds = getLegalCardIds(room.hands[mySeat], room.currentTrick);
@@ -1382,37 +1386,21 @@ export class GameRoom extends DurableObject<Env> {
   private canSeatClaimAll(seat: SeatIndex): boolean {
     const room = this.room;
     if (!room || room.status !== 'playing' || room.phase !== 'playing') return false;
-    if (!room.trumpSuit) return false;
-    const myHand = room.hands[seat];
-    if (myHand.length < 2) return false;
-    if (!myHand.every((c) => c.suit === room.trumpSuit)) return false;
-
-    // No other player may have any trump left in hand
-    for (let s = 0; s < 4; s++) {
-      if (s === seat) continue;
-      if (room.hands[s].some((c) => c.suit === room.trumpSuit)) return false;
-    }
-
-    // Check current trick:
-    // - If empty, seat is guaranteed to win all remaining tricks regardless of whose turn it is
-    // - If seat hasn't played yet in current trick, no trump may already be in the current trick
-    // - If seat already played in current trick, seat must currently be winning it with a trump
-    if (room.currentTrick.length > 0) {
-      const seatPlayedInTrick = room.currentTrick.some((tc) => tc.seat === seat);
-      if (seatPlayedInTrick) {
-        const winner = evaluateTrickWinner(room.currentTrick, room.trumpSuit);
-        const winningCard = room.currentTrick.find((tc) => tc.seat === winner)?.card;
-        if (winner !== seat || winningCard?.suit !== room.trumpSuit) return false;
-      } else {
-        if (room.currentTrick.some((tc) => tc.card.suit === room.trumpSuit)) return false;
-      }
-    }
-
-    return true;
+    if (room.turnSeat === null) return false;
+    return canSeatClaimAllPublic({
+      hands: room.hands,
+      currentTrick: room.currentTrick,
+      turnSeat: room.turnSeat,
+      trumpSuit: room.trumpSuit,
+      seat,
+    });
   }
 
   private async applyClaimAll(seat: SeatIndex): Promise<void> {
     const room = this.room!;
+    if (!room.trumpSuit && room.hands[seat].length > 0) {
+      room.trumpSuit = room.hands[seat][0].suit;
+    }
     const claimTeam = seatToTeam(seat);
     const claimerName = room.seats[seat].username ?? `Siège ${seat + 1}`;
     const remainingTricks = Math.max(0, 8 - (room.tricksWon[0] + room.tricksWon[1]));

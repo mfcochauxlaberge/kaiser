@@ -1913,7 +1913,7 @@ export const GameTable: React.FC<GameTableProps> = ({
               {state.phase === 'playing' && state.canClaimAll && (
                 <div className="z-20 flex flex-col items-center gap-2 rounded-3xl bg-white/95 backdrop-blur-md border-2 border-amber-400 px-5 py-4 shadow-2xl text-center">
                   <div className="text-xs font-bold text-amber-900">
-                    Vous avez tous les atouts restants !
+                    Vous remportez automatiquement toutes les levées restantes !
                   </div>
                   <button
                     type="button"
