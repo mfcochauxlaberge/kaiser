@@ -251,18 +251,11 @@ export function computeRoundSummary(params: {
   const t0Reached = newScores[0] >= TARGET_SCORE;
   const t1Reached = newScores[1] >= TARGET_SCORE;
 
-  if (t0Reached && t1Reached) {
-    if (bidSucceeded) {
-      winningTeam = bidderTeam;
-    } else if (newScores[0] !== newScores[1]) {
+  if (t0Reached || t1Reached) {
+    if (newScores[0] !== newScores[1]) {
       winningTeam = newScores[0] > newScores[1] ? 0 : 1;
-    } else {
-      winningTeam = (1 - bidderTeam) as TeamIndex;
     }
-  } else if (t0Reached) {
-    winningTeam = 0;
-  } else if (t1Reached) {
-    winningTeam = 1;
+    // If both teams are tied at >= TARGET_SCORE, keep playing until the tie is broken.
   }
 
   const summary: RoundSummary = {

@@ -87,7 +87,11 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               <li>Capturer le <strong>Maréchal Rouge</strong> rapporte <strong>+5 points</strong> ; capturer le <strong>Chancelier Brun</strong> retire <strong>-3 points</strong>.</li>
               <li>Si l&apos;équipe qui a misé atteint son contrat, elle inscrit ses points. Sinon, elle <strong>chute</strong> et perd le montant de sa mise.</li>
               <li>L&apos;équipe adverse inscrit toujours ses points récoltés.</li>
-              <li>La première équipe à atteindre <strong>40 points</strong> remporte la partie !</li>
+              <li>
+                La première équipe à atteindre <strong>40 points</strong> avec un pointage supérieur à
+                l&apos;adversaire remporte la partie. Si les deux équipes sont à égalité à 40 points ou
+                plus, la partie continue jusqu&apos;à ce que l&apos;égalité soit brisée !
+              </li>
             </ul>
           </section>
 
