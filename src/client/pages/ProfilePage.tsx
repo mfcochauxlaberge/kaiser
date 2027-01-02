@@ -26,9 +26,9 @@ interface ProfilePageProps {
   onOpenHistory: (type?: 'user' | 'ai', id?: string) => void;
 }
 
-type ChartRange = 50 | 100 | 200;
+type ChartRange = 100 | 500 | 1000;
 
-const CHART_RANGES: readonly ChartRange[] = [50, 100, 200];
+const CHART_RANGES: readonly ChartRange[] = [100, 500, 1000];
 
 interface ChartNode {
   x: number;
@@ -52,7 +52,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   const [profile, setProfile] = useState<CompetitorProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [range, setRange] = useState<ChartRange>(50);
+  const [range, setRange] = useState<ChartRange>(100);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   useEffect(() => {
@@ -458,8 +458,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 mt-1">
                   <span>
                     {chartData.matchCount > 0
-                      ? `${chartData.matchCount} dernier${chartData.matchCount > 1 ? 's' : ''} match${chartData.matchCount > 1 ? 's' : ''}`
-                      : 'Aucun match classé'}
+                      ? `${chartData.matchCount} dernière${chartData.matchCount > 1 ? 's' : ''} partie${chartData.matchCount > 1 ? 's' : ''}`
+                      : 'Aucune partie classée'}
                   </span>
                   {chartData.matchCount > 0 && (
                     <span
@@ -478,7 +478,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 </div>
               </div>
 
-              {/* Range Switcher: 50 / 100 / 200 derniers matchs */}
+              {/* Range Switcher: 100 / 500 / 1000 dernières parties */}
               <div className="inline-flex items-center gap-1 rounded-xl bg-stone-100 p-1 text-xs font-bold">
                 {CHART_RANGES.map((limit) => (
                   <button
@@ -491,7 +491,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         : 'text-stone-500 hover:text-stone-800'
                     }`}
                   >
-                    {limit} matchs
+                    {limit} parties
                   </button>
                 ))}
               </div>
@@ -536,9 +536,36 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <div className="w-full overflow-x-auto">
               <svg
                 viewBox={`0 0 ${chartData.W} ${chartData.H}`}
-                className="w-full h-auto min-w-[300px] select-none"
+                className="w-full h-auto min-w-[300px] select-none cursor-crosshair"
                 role="img"
                 aria-label="Graphique d'évolution du score Elo"
+                onMouseMove={(e) => {
+                  if (chartData.matchCount === 0) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const svgX = ((e.clientX - rect.left) / rect.width) * chartData.W;
+                  const clamped = Math.max(
+                    chartData.padL,
+                    Math.min(chartData.padL + chartData.plotW, svgX)
+                  );
+                  const ratio = (clamped - chartData.padL) / chartData.plotW;
+                  const rawIdx = Math.round(ratio * (chartData.nodes.length - 1));
+                  const minIdx = chartData.matchCount > 0 ? 1 : 0;
+                  setHoveredIdx(Math.max(minIdx, Math.min(chartData.nodes.length - 1, rawIdx)));
+                }}
+                onMouseLeave={() => setHoveredIdx(null)}
+                onClick={(e) => {
+                  if (chartData.matchCount === 0) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const svgX = ((e.clientX - rect.left) / rect.width) * chartData.W;
+                  const clamped = Math.max(
+                    chartData.padL,
+                    Math.min(chartData.padL + chartData.plotW, svgX)
+                  );
+                  const ratio = (clamped - chartData.padL) / chartData.plotW;
+                  const rawIdx = Math.round(ratio * (chartData.nodes.length - 1));
+                  const minIdx = chartData.matchCount > 0 ? 1 : 0;
+                  setHoveredIdx(Math.max(minIdx, Math.min(chartData.nodes.length - 1, rawIdx)));
+                }}
               >
                 <defs>
                   <linearGradient id="eloAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -600,46 +627,61 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     d={chartData.linePath}
                     fill="none"
                     stroke="#0d9488"
-                    strokeWidth="2.5"
+                    strokeWidth={chartData.nodes.length > 250 ? '1.8' : '2.4'}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
                 )}
 
-                {/* Data points */}
-                {chartData.nodes.map((n, idx) => {
-                  if (n.isAnchor && chartData.matchCount > 0) return null;
-                  const isHovered = hoveredIdx === idx;
-                  const dotFill =
-                    n.won === true ? '#0d9488' : n.won === false ? '#e11d48' : '#78716c';
-                  return (
-                    <g
-                      key={idx}
-                      className="cursor-pointer"
-                      onMouseEnter={() => setHoveredIdx(idx)}
-                      onMouseLeave={() => setHoveredIdx(null)}
-                      onClick={() => setHoveredIdx(idx)}
-                    >
-                      <circle cx={n.x} cy={n.y} r="10" fill="transparent" />
+                {/* Static data points only when not overcrowded (<= 120 points) */}
+                {chartData.nodes.length <= 120 &&
+                  chartData.nodes.map((n, idx) => {
+                    if (n.isAnchor && chartData.matchCount > 0) return null;
+                    if (hoveredIdx === idx) return null;
+                    const dotFill =
+                      n.won === true ? '#0d9488' : n.won === false ? '#e11d48' : '#78716c';
+                    return (
                       <circle
+                        key={idx}
                         cx={n.x}
                         cy={n.y}
-                        r={
-                          isHovered
-                            ? 5.5
-                            : chartData.nodes.length > 80
-                              ? 2.2
-                              : chartData.nodes.length > 25
-                                ? 3
-                                : 4
-                        }
+                        r={chartData.nodes.length > 60 ? 2 : chartData.nodes.length > 25 ? 2.8 : 3.8}
                         fill={dotFill}
                         stroke="#ffffff"
-                        strokeWidth={chartData.nodes.length > 80 ? '1' : '1.5'}
+                        strokeWidth={chartData.nodes.length > 60 ? '0.9' : '1.4'}
                       />
-                    </g>
-                  );
-                })}
+                    );
+                  })}
+
+                {/* Active hover vertical guide + highlighted point (works smoothly even at 1000 points) */}
+                {activeNode && (
+                  <g className="pointer-events-none">
+                    <line
+                      x1={activeNode.x}
+                      y1={chartData.padT}
+                      x2={activeNode.x}
+                      y2={chartData.padT + chartData.plotH}
+                      stroke="#78716c"
+                      strokeOpacity="0.35"
+                      strokeDasharray="3 3"
+                      strokeWidth="1"
+                    />
+                    <circle
+                      cx={activeNode.x}
+                      cy={activeNode.y}
+                      r={5.5}
+                      fill={
+                        activeNode.won === true
+                          ? '#0d9488'
+                          : activeNode.won === false
+                            ? '#e11d48'
+                            : '#78716c'
+                      }
+                      stroke="#ffffff"
+                      strokeWidth="2"
+                    />
+                  </g>
+                )}
 
                 {/* X-axis date labels */}
                 {chartData.xLabels.map((lbl, idx) => (

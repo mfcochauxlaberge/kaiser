@@ -684,8 +684,7 @@ export default {
           if (idx >= 0) rank = idx + 1;
         }
 
-        // Fetch full Elo history for the last 365 days (plus all-time peak/low)
-        const oneYearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
+        // Fetch full Elo history to compute all-time peak/low & keep last 1000 matches for the profile chart
         const { results: histRows } = await env.DB.prepare(
           `SELECT eh.game_id, eh.seat, eh.elo_before, eh.elo_after, eh.delta, eh.created_at,
                   g.code AS game_code, g.winning_team, g.team0_score, g.team1_score, g.finished_at
@@ -701,8 +700,10 @@ export default {
         let lowElo = elo;
         const eloHistory: ProfileEloPoint[] = [];
         const allRows = (histRows ?? []) as Array<Record<string, unknown>>;
+        const chartStartIdx = Math.max(0, allRows.length - 1000);
 
-        for (const r of allRows) {
+        for (let i = 0; i < allRows.length; i++) {
+          const r = allRows[i];
           const eBefore = Number(r.elo_before ?? 1200);
           const eAfter = Number(r.elo_after ?? 1200);
           const seat = Number(r.seat ?? 0);
@@ -714,7 +715,7 @@ export default {
           peakElo = Math.max(peakElo, eBefore, eAfter);
           lowElo = Math.min(lowElo, eBefore, eAfter);
 
-          if (ts >= oneYearAgo) {
+          if (i >= chartStartIdx) {
             eloHistory.push({
               gameId: String(r.game_id),
               gameCode: String(r.game_code ?? ''),
